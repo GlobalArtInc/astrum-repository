@@ -75,9 +75,9 @@ The `i18n` workflow runs `check` on every change. When the repository has the `A
 secret and the `ASTRUM_OWNLATE_PROJECT` variable, it also pulls and checks the translations. `pull` itself
 ignores the token.
 
-The `Dockerfile` pulls them in the `web` stage. `pull` ignores the token, but the stage still reads it from
-a build secret, so the build fails without it:
+The `Dockerfile` pulls them in the `web` stage. The stage needs no token. Docker caches its layers, so pass a
+fresh `I18N_CACHE_BUST` value to pull the translations again:
 
 ```bash
-docker build --secret id=ownlate_token,env=ASTRUM_OWNLATE_TOKEN -t astrum-server:local .
+docker build --build-arg I18N_CACHE_BUST="$(date +%s)" -t astrum-server:local .
 ```

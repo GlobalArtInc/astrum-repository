@@ -41,26 +41,10 @@ env:
   RUST_BACKTRACE: 1
 
 jobs:
-  check:
-    name: fmt, clippy, test
+  lint:
+    name: fmt, clippy
     runs-on: ubuntu-latest
-    timeout-minutes: 60
-
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_PASSWORD: astrum
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 20
-
-    env:
-      ASTRUM_TEST_DATABASE_URL: postgres://postgres:astrum@127.0.0.1:5432/postgres
-
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7.0.1
 
@@ -78,8 +62,46 @@ jobs:
       - name: Lint
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
+  test:
+    name: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: astrum
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+          --tmpfs /var/lib/postgresql/data
+
+    env:
+      ASTRUM_TEST_DATABASE_URL: postgres://postgres:astrum@127.0.0.1:5432/postgres
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Install the toolchain from rust-toolchain.toml
+        run: |
+          rustup toolchain install
+          rustc --version
+          cargo --version
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+
+      - uses: taiki-e/install-action@v2.90.11
+        with:
+          tool: nextest
+
       - name: Test
-        run: cargo test --workspace --locked --no-fail-fast
+        run: cargo nextest run --workspace --locked --no-fail-fast
 
   web:
     name: web UI
@@ -144,18 +166,25 @@ jobs:
           echo "revision=$revision" >> "$GITHUB_OUTPUT"
           echo "tags=$tags" >> "$GITHUB_OUTPUT"
 
+      - uses: docker/setup-buildx-action@v4.4.1
+
       - name: Build
-        env:
-          VERSION: ${{ steps.tag.outputs.version }}
-          REVISION: ${{ steps.tag.outputs.revision }}
-          ASTRUM_OWNLATE_TOKEN: ${{ secrets.ASTRUM_OWNLATE_TOKEN }}
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          load: true
+          provenance: false
+          tags: astrum-server:ci
+          build-args: |
+            VERSION=${{ steps.tag.outputs.version }}
+            GIT_REVISION=${{ steps.tag.outputs.revision }}
+            I18N_CACHE_BUST=${{ github.run_id }}-${{ github.run_attempt }}
+          cache-from: type=gha,scope=server-image
+          cache-to: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && 'type=gha,scope=server-image,mode=max' || '' }}
+
+      - name: Check the built image
         run: |
           set -eu
-          docker build \
-            --secret id=ownlate_token,env=ASTRUM_OWNLATE_TOKEN \
-            --build-arg VERSION="$VERSION" \
-            --build-arg GIT_REVISION="$REVISION" \
-            -t astrum-server:ci .
           docker run --rm astrum-server:ci version
           docker run --rm --entrypoint astrum-blob-agent astrum-server:ci --version
 
