@@ -3,7 +3,7 @@
 FROM node:22-bookworm-slim AS web
 
 # The translations are pulled from Ownlate here, so the image carries them and git does not.
-# The token is a build secret: docker build --secret id=ownlate_token,env=ASTRUM_OWNLATE_TOKEN
+# I18N_CACHE_BUST keeps a cached layer from carrying stale translations: change it to pull them again.
 ARG ASTRUM_OWNLATE_PROJECT=f1f93c0e-4902-434d-a551-e94ba7e1e304
 
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
@@ -16,22 +16,37 @@ RUN --mount=type=cache,target=/root/.cache/node/corepack,sharing=locked \
     corepack pnpm install --frozen-lockfile
 COPY web ./
 COPY tools/i18n /src/tools/i18n
-RUN --mount=type=secret,id=ownlate_token \
-    ASTRUM_OWNLATE_TOKEN="$(cat /run/secrets/ownlate_token)" node /src/tools/i18n/i18n.mjs pull \
+ARG I18N_CACHE_BUST=""
+RUN I18N_CACHE_BUST="${I18N_CACHE_BUST}" node /src/tools/i18n/i18n.mjs pull \
  && node /src/tools/i18n/i18n.mjs check
 RUN --mount=type=cache,target=/root/.cache/node/corepack,sharing=locked \
     corepack pnpm build
 
-FROM rust:1.98.0-trixie AS build
+FROM rust:1.98.0-trixie AS chef
+
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
+    cargo install cargo-chef --locked --version 0.1.78
+
+WORKDIR /src
+
+FROM chef AS planner
+
+COPY Cargo.toml Cargo.lock ./
+COPY crates crates
+RUN cargo chef prepare --recipe-path recipe.json
+
+FROM chef AS build
+
+COPY --from=planner /src/recipe.json recipe.json
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
+    cargo chef cook --release --locked --recipe-path recipe.json --bin astrum --bin astrum-blob-agent
 
 ARG GIT_REVISION=""
 
-WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates crates
 
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
-    --mount=type=cache,target=/src/target,sharing=locked \
     ASTRUM_GIT_REVISION="${GIT_REVISION}" cargo build --release --locked --bin astrum --bin astrum-blob-agent \
  && install -D -m 0755 target/release/astrum /out/astrum \
  && install -D -m 0755 target/release/astrum-blob-agent /out/astrum-blob-agent
