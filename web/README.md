@@ -53,12 +53,12 @@ System. `src/areas/settings/sections.ts` lists every old tile (`CATALOG`) with i
 path, icon and texts; a tile appears only when an area registers its id, so a new page registers
 `{ id, to, need }` and lands in its old place with the old title, description and icon:
 
-| Section | Tiles (id, order) |
-| --- | --- |
-| repository | `repositories` 10, `blobstores` 20, `cleanup-policies` 30, `routing-rules` 40, `selectors` 50, `proprietary` 60 |
-| security | `users` 10, `roles` 20, `privileges` 30, `realms` 40, `ldap` 50, `oidc` 60, `anonymous` 70, `ssl-certificates` 80 |
-| support | `system-information` 10, `logs` 20, `logging` 30, `metric-health` 40, `support-zip` 50 |
-| system | `tasks` 10, `email` 20, `http` 30, `api` 40, `capabilities` 50, `notifications` 60, `nodes` 70 |
+| Section    | Tiles (id, order)                                                                                                 |
+| ---------- | ----------------------------------------------------------------------------------------------------------------- |
+| repository | `repositories` 10, `blobstores` 20, `cleanup-policies` 30, `routing-rules` 40, `selectors` 50, `proprietary` 60   |
+| security   | `users` 10, `roles` 20, `privileges` 30, `realms` 40, `ldap` 50, `oidc` 60, `anonymous` 70, `ssl-certificates` 80 |
+| support    | `system-information` 10, `logs` 20, `logging` 30, `metric-health` 40, `support-zip` 50                            |
+| system     | `tasks` 10, `email` 20, `http` 30, `api` 40, `capabilities` 50, `notifications` 60, `nodes` 70                    |
 
 A tile whose id is not in the catalog needs its own `section`, `title`, `description`, `icon` and `order`.
 The audit log and the SSRF protection page have no tile (the old hub has none): the audit log opens from a

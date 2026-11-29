@@ -20,6 +20,18 @@ function Asker({ onAnswer }: { onAnswer(answer: boolean): void }) {
   );
 }
 
+function Failing() {
+  const [open, setOpen] = useState(true);
+  return (
+    <ConfirmDialog
+      open={open}
+      onOpenChange={setOpen}
+      title="Delete it?"
+      onConfirm={() => Promise.reject(new ApiError(400, 'the blob store is in use'))}
+    />
+  );
+}
+
 describe('confirmations', () => {
   it('answer yes or no', async () => {
     const answer = vi.fn();
@@ -34,17 +46,6 @@ describe('confirmations', () => {
   });
 
   it('stay open and show why an action failed', async () => {
-    function Failing() {
-      const [open, setOpen] = useState(true);
-      return (
-        <ConfirmDialog
-          open={open}
-          onOpenChange={setOpen}
-          title="Delete it?"
-          onConfirm={() => Promise.reject(new ApiError(400, 'the blob store is in use'))}
-        />
-      );
-    }
     renderWithApp(<Failing />);
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('the blob store is in use');
