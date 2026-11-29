@@ -65,9 +65,13 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
   test:
-    name: test
+    name: test (${{ matrix.shard }}/6)
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
 
     services:
       postgres:
@@ -97,14 +101,14 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && matrix.shard == 1 }}
 
       - uses: taiki-e/install-action@v2.90.11
         with:
           tool: nextest
 
       - name: Test
-        run: cargo nextest run --workspace --locked --no-fail-fast
+        run: cargo nextest run --workspace --locked --no-fail-fast --partition count:${{ matrix.shard }}/6
 
   web:
     name: web UI
@@ -146,6 +150,28 @@ jobs:
       - name: Build
         run: corepack pnpm build
 
+  image-cache:
+    name: image cache for pull requests
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: docker/setup-buildx-action@v4.4.1
+
+      - name: Build the ci profile layers
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          load: false
+          push: false
+          provenance: false
+          build-args: |
+            CARGO_PROFILE=ci
+          cache-from: type=gha,scope=server-image-ci
+          cache-to: type=gha,scope=server-image-ci,mode=max
+
   image:
     name: container image
     runs-on: ubuntu-latest
@@ -183,7 +209,9 @@ jobs:
             GIT_REVISION=${{ steps.tag.outputs.revision }}
             I18N_CACHE_BUST=${{ github.run_id }}-${{ github.run_attempt }}
             CARGO_PROFILE=${{ github.event_name == 'pull_request' && 'ci' || 'release' }}
-          cache-from: type=gha,scope=server-image
+          cache-from: |
+            type=gha,scope=server-image
+            type=gha,scope=server-image-ci
           cache-to: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && 'type=gha,scope=server-image,mode=max' || '' }}
 
       - name: Check the built image
