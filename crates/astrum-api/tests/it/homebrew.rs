@@ -18,6 +18,7 @@ const REPOSITORY: &str = "brew";
 const FRESH: &str = "brew-fresh";
 const ANONYMOUS_PULL: &str = "Bearer QQ==";
 const OCI_INDEX: &str = "application/vnd.oci.image.index.v1+json";
+const OCI_MANIFEST: &str = "application/vnd.oci.image.manifest.v1+json";
 
 #[derive(Clone, Debug)]
 struct Call {
@@ -214,6 +215,10 @@ fn blob_path(image: &str, data: &[u8]) -> String {
     format!("v2/homebrew/core/{image}/blobs/sha256:{}", sha(data))
 }
 
+fn manifest_digest_path(image: &str, data: &[u8]) -> String {
+    format!("v2/homebrew/core/{image}/manifests/sha256:{}", sha(data))
+}
+
 #[tokio::test]
 async fn api_endpoints_are_a_closed_allow_list() {
     let env = ready().await;
@@ -382,6 +387,43 @@ async fn manifests_forward_the_accept_header_and_follow_the_metadata_age() {
 }
 
 #[tokio::test]
+async fn manifests_by_digest_are_checked_and_cached_without_revalidation() {
+    let env = ready().await;
+    for image in ["jq", "openssl/3"] {
+        let body =
+            format!("{{\"mediaType\":\"{OCI_MANIFEST}\",\"image\":\"{image}\"}}").into_bytes();
+        let path = manifest_digest_path(image, &body);
+        env.origin.publish(&path, OCI_MANIFEST, body.clone());
+        for _ in 0..2 {
+            let reply = env.get(FRESH, &path).await;
+            assert_eq!(reply.status, StatusCode::OK, "{image}: {}", reply.text());
+            assert_eq!(reply.body, body);
+            assert_eq!(reply.headers["content-type"], OCI_MANIFEST);
+        }
+        let calls = env.origin.calls(&path);
+        assert_eq!(calls.len(), 1, "{image}");
+        assert_eq!(calls[0].authorization.as_deref(), Some(ANONYMOUS_PULL));
+        let accept = calls[0].accept.as_deref().unwrap_or_default();
+        assert!(accept.contains(OCI_INDEX), "{accept}");
+        assert!(accept.contains(OCI_MANIFEST), "{accept}");
+        assert!(env.stored(FRESH, &format!("/{path}")).await);
+    }
+}
+
+#[tokio::test]
+async fn a_manifest_that_does_not_match_its_digest_is_not_stored() {
+    let env = ready().await;
+    let path = manifest_digest_path("jq", b"the manifest the path names");
+    env.origin.publish(&path, OCI_MANIFEST, "{\"other\":true}");
+    for round in 1..=2 {
+        let reply = env.get(REPOSITORY, &path).await;
+        assert_eq!(reply.status, StatusCode::BAD_GATEWAY);
+        assert_eq!(env.origin.calls(&path).len(), round);
+    }
+    assert!(!env.stored(REPOSITORY, &format!("/{path}")).await);
+}
+
+#[tokio::test]
 async fn nothing_outside_the_table_reaches_an_upstream() {
     let env = ready().await;
     let hex = sha(b"x");
@@ -393,6 +435,9 @@ async fn nothing_outside_the_table_reaches_an_upstream() {
         format!("v2/homebrew/core/a/b/c/blobs/sha256:{hex}"),
         "v2/homebrew/core/a/b/c/manifests/1".to_owned(),
         format!("v2/homebrew/core/jq/blobs/sha256:{upper}"),
+        format!("v2/homebrew/core/jq/manifests/sha256:{upper}"),
+        format!("v2/homebrew/core/jq/manifests/sha512:{hex}"),
+        "v2/homebrew/core/jq/manifests/sha256:".to_owned(),
         "v2/homebrew/core/jq/manifests/a/b".to_owned(),
         "v2/homebrew/core/jq/manifests/a%2fb".to_owned(),
         "v2/homebrew/core/a%5cb/manifests/1".to_owned(),
