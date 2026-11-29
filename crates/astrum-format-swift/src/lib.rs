@@ -26,7 +26,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use futures_util::{StreamExt, TryStreamExt};
 use sea_orm::sea_query::{Expr, Func};
-use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
+use sea_orm::{ColumnTrait, Condition, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
 use serde_json::{Map, Value, json};
 
 use paths::{Package, Route};
@@ -459,16 +459,51 @@ async fn first_component(ctx: &Ctx, package: &Package) -> Result<Option<Componen
         .await?)
 }
 
-async fn held_by_hosted(leaves: &[Ctx], package: &Package) -> Result<bool, ContentError> {
-    for leaf in leaves
+async fn held_by_hosted(
+    ctx: &Ctx,
+    leaves: &[Ctx],
+    identifiers: &BTreeSet<String>,
+) -> Result<BTreeSet<String>, ContentError> {
+    let hosted: Vec<&str> = leaves
         .iter()
         .filter(|leaf| leaf.kind() == RepositoryType::Hosted)
+        .map(Ctx::name)
+        .collect();
+    let mut wanted = Condition::any();
+    for (scope, name) in identifiers
+        .iter()
+        .filter_map(|identifier| identifier.split_once('.'))
     {
-        if first_component(leaf, package).await?.is_some() {
-            return Ok(true);
-        }
+        wanted = wanted.add(
+            Condition::all()
+                .add(
+                    Expr::expr(Func::lower(Expr::col(component::Column::Namespace)))
+                        .eq(scope.to_ascii_lowercase()),
+                )
+                .add(
+                    Expr::expr(Func::lower(Expr::col(component::Column::Name)))
+                        .eq(name.to_ascii_lowercase()),
+                ),
+        );
     }
-    Ok(false)
+    if hosted.is_empty() || wanted.is_empty() {
+        return Ok(BTreeSet::new());
+    }
+    let held: Vec<(String, String)> = component::Entity::find()
+        .select_only()
+        .column(component::Column::Namespace)
+        .column(component::Column::Name)
+        .distinct()
+        .filter(component::Column::Repository.is_in(hosted))
+        .filter(component::Column::Format.eq(ID))
+        .filter(wanted)
+        .into_tuple()
+        .all(ctx.db())
+        .await?;
+    Ok(held
+        .into_iter()
+        .map(|(scope, name)| format!("{scope}.{name}").to_ascii_lowercase())
+        .collect())
 }
 
 async fn members(ctx: &Ctx, package: &Package) -> Result<Vec<Ctx>, ContentError> {
@@ -477,21 +512,24 @@ async fn members(ctx: &Ctx, package: &Package) -> Result<Vec<Ctx>, ContentError>
         .into_iter()
         .map(|member| ctx.member(member))
         .collect();
-    if held_by_hosted(&members, package).await? {
+    let wanted = BTreeSet::from([package.identifier()]);
+    if !held_by_hosted(ctx, &members, &wanted).await?.is_empty() {
         members.retain(|member| member.kind() == RepositoryType::Hosted);
     }
     Ok(members)
 }
 
 async fn spelled(ctx: &Ctx, package: &Package) -> Result<Package, ContentError> {
-    Ok(match first_component(ctx, package).await? {
-        Some(found) => Package {
+    if let Some(found) = first_component(ctx, package).await? {
+        return Ok(Package {
             scope: found.namespace,
             name: found.name,
             version: package.version.clone(),
-        },
-        None => package.clone(),
-    })
+        });
+    }
+    Ok(remote::recorded(ctx, package)
+        .await?
+        .unwrap_or_else(|| package.clone()))
 }
 
 async fn proxied_release(ctx: &Ctx, package: &Package) -> Result<Value, Problem> {
@@ -915,14 +953,10 @@ impl Swift {
             _ => vec![ctx.clone()],
         };
         let mut found = BTreeSet::new();
-        let mut from_proxies = BTreeSet::new();
-        for leaf in &leaves {
-            if leaf.kind() == RepositoryType::Proxy {
-                if let Some(listed) = proxied(ctx, leaf, remote::identifiers(leaf, &url).await)? {
-                    from_proxies.extend(listed);
-                }
-                continue;
-            }
+        for leaf in leaves
+            .iter()
+            .filter(|leaf| leaf.kind() != RepositoryType::Proxy)
+        {
             let components = component::Entity::find()
                 .filter(component::Column::Repository.eq(leaf.name()))
                 .filter(component::Column::Format.eq(ID))
@@ -943,16 +977,22 @@ impl Swift {
                 }
             }
         }
-        for identifier in from_proxies {
-            let Some(package) = identifier
-                .split_once('.')
-                .and_then(|(scope, name)| Package::new(scope, name, None))
-            else {
-                continue;
-            };
-            if !held_by_hosted(&leaves, &package).await? {
-                found.insert(identifier);
+        if found.is_empty() {
+            let mut from_proxies = BTreeSet::new();
+            for leaf in leaves
+                .iter()
+                .filter(|leaf| leaf.kind() == RepositoryType::Proxy)
+            {
+                if let Some(listed) = proxied(ctx, leaf, remote::identifiers(leaf, &url).await)? {
+                    from_proxies.extend(listed);
+                }
             }
+            let held = held_by_hosted(ctx, &leaves, &from_proxies).await?;
+            found.extend(
+                from_proxies
+                    .into_iter()
+                    .filter(|identifier| !held.contains(&identifier.to_ascii_lowercase())),
+            );
         }
         if found.is_empty() {
             return Err(Problem::not_found(format!(
@@ -1499,6 +1539,15 @@ mod tests {
         assert_eq!(
             normalize_url("https://GitHub.com/acme/List.git/"),
             "https://github.com/acme/list"
+        );
+    }
+
+    #[test]
+    fn location_links_leave_out_urls_with_control_characters() {
+        let swift = json!({"repositoryURLs": ["https://x.example/a\u{7f}", "https://x.example/b\u{1}", "https://x.example/c"]});
+        assert_eq!(
+            locations_of(&swift),
+            ["<https://x.example/c>; rel=\"canonical\""]
         );
     }
 }

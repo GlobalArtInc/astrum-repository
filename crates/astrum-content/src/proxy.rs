@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::io;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
@@ -9,7 +10,7 @@ use astrum_repo::config::{AuthenticationType, Repository};
 use astrum_security::ssrf::{SSRF_KEY, SsrfProtection};
 use axum::http::{HeaderMap, Method, StatusCode, header};
 use chrono::{DateTime, FixedOffset, Utc};
-use futures_util::TryStreamExt;
+use futures_util::{StreamExt, TryStreamExt};
 use percent_encoding::{AsciiSet, CONTROLS, utf8_percent_encode};
 
 use crate::http::{self, Guard};
@@ -535,10 +536,41 @@ pub async fn fetch(
     .await
 }
 
+fn limited(body: ContentStream, limit: u64, tripped: Arc<AtomicBool>) -> ContentStream {
+    let mut seen = 0u64;
+    body.map(move |chunk| {
+        let chunk = chunk?;
+        seen = seen.saturating_add(chunk.len() as u64);
+        if seen > limit {
+            tripped.store(true, Ordering::Release);
+            return Err(io::Error::other(format!(
+                "the remote answer is larger than {limit} bytes"
+            )));
+        }
+        Ok(chunk)
+    })
+    .boxed()
+}
+
 pub async fn fetch_from<F, Fut>(
     ctx: &Ctx,
     path: &str,
     freshness: Freshness,
+    origin: F,
+    describe: impl FnOnce() -> PutAsset,
+) -> Result<Option<Asset>, ContentError>
+where
+    F: FnOnce() -> Fut,
+    Fut: std::future::Future<Output = Result<Option<Origin>, ContentError>>,
+{
+    fetch_capped(ctx, path, freshness, None, origin, describe).await
+}
+
+pub async fn fetch_capped<F, Fut>(
+    ctx: &Ctx,
+    path: &str,
+    freshness: Freshness,
+    limit: Option<u64>,
     origin: F,
     describe: impl FnOnce() -> PutAsset,
 ) -> Result<Option<Asset>, ContentError>
@@ -620,8 +652,27 @@ where
             if put.content_type.is_none() {
                 put.content_type = content_type;
             }
-            let stored = store::put(ctx, put, remote.body).await?;
-            Ok(Some(stored))
+            let Some(limit) = limit else {
+                return store::put(ctx, put, remote.body).await.map(Some);
+            };
+            let too_large = || {
+                ContentError::BadGateway(format!(
+                    "the remote answer for {path} is larger than {limit} bytes"
+                ))
+            };
+            if remote
+                .header("content-length")
+                .and_then(|value| value.parse::<u64>().ok())
+                .is_some_and(|length| length > limit)
+            {
+                return Err(too_large());
+            }
+            let tripped = Arc::new(AtomicBool::new(false));
+            match store::put(ctx, put, limited(remote.body, limit, tripped.clone())).await {
+                Ok(stored) => Ok(Some(stored)),
+                Err(_) if tripped.load(Ordering::Acquire) => Err(too_large()),
+                Err(error) => Err(error),
+            }
         }
         StatusCode::NOT_MODIFIED => match existing {
             Some(asset) => {
@@ -719,6 +770,27 @@ mod tests {
         assert!(state.blocked("r"));
         state.succeeded("r");
         assert!(!state.blocked("r"));
+    }
+
+    #[tokio::test]
+    async fn a_limited_body_fails_past_its_limit() {
+        let tripped = Arc::new(AtomicBool::new(false));
+        let chunks = futures_util::stream::iter(vec![
+            Ok(bytes::Bytes::from_static(b"1234")),
+            Ok(bytes::Bytes::from_static(b"5678")),
+        ]);
+        let read: Vec<io::Result<bytes::Bytes>> =
+            limited(chunks.boxed(), 6, tripped.clone()).collect().await;
+        assert!(read[0].is_ok() && read[1].is_err());
+        assert!(tripped.load(Ordering::Acquire));
+        let whole: Vec<io::Result<bytes::Bytes>> = limited(
+            futures_util::stream::iter(vec![Ok(bytes::Bytes::from_static(b"123456"))]).boxed(),
+            6,
+            Arc::new(AtomicBool::new(false)),
+        )
+        .collect()
+        .await;
+        assert!(whole[0].is_ok());
     }
 
     #[test]

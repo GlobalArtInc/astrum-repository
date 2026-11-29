@@ -24,10 +24,16 @@ const JSON_ACCEPT: &str = "application/vnd.swift.registry.v1+json";
 const SWIFT_ACCEPT: &str = "application/vnd.swift.registry.v1+swift";
 const ZIP_ACCEPT: &str = "application/vnd.swift.registry.v1+zip";
 const JSON_TYPE: &str = "application/json";
-const MAX_LISTING: usize = 16 * 1024 * 1024;
-const MAX_RELEASE: usize = 4 * MAX_PART;
-const MAX_IDENTIFIERS: usize = MAX_PART;
+const MAX_LISTING: usize = 2 * 1024 * 1024;
+const MAX_RELEASE: usize = 2 * MAX_PART;
+const MAX_LOOKUP_ANSWER: usize = 64 * 1024;
 const MAX_LOOKUP: usize = 1024;
+const MAX_VERSIONS: usize = 10_000;
+const MAX_VERSION: usize = 128;
+const MAX_IDENTIFIERS: usize = 100;
+const MAX_URLS: usize = 16;
+const MAX_URL: usize = 2 * 1024;
+const MAX_SIGNATURE: usize = 64 * 1024;
 const MAX_ALTERNATES: usize = 64;
 const MAX_SIGNATURE_FORMAT: usize = 64;
 const IDENTIFIERS_PREFIX: &str = "/-identifiers/";
@@ -103,24 +109,84 @@ async fn refuse<T>(ctx: &Ctx, found: &Asset, problem: &str) -> Result<T, Content
     )))
 }
 
+fn key_of(package: &Package) -> Package {
+    Package {
+        scope: package.scope.to_ascii_lowercase(),
+        name: package.name.to_ascii_lowercase(),
+        version: package.version.clone(),
+    }
+}
+
+fn listing_key(package: &Package) -> String {
+    format!("{}.json", key_of(package).package_path())
+}
+
+fn release_key(package: &Package) -> String {
+    format!("{}.json", key_of(package).release_path())
+}
+
+pub async fn recorded(ctx: &Ctx, package: &Package) -> Result<Option<Package>, ContentError> {
+    let mut keys = vec![listing_key(package)];
+    if package.version.is_some() {
+        keys.push(release_key(package));
+    }
+    for key in keys {
+        let Some(found) = store::find(ctx.db(), ctx.name(), &key).await? else {
+            continue;
+        };
+        let swift = &found.attributes[ID];
+        if let (Some(scope), Some(name)) = (swift["scope"].as_str(), swift["name"].as_str())
+            && let Some(spelled) = Package::new(scope, name, package.version.as_deref())
+            && key_of(&spelled) == key_of(package)
+        {
+            return Ok(Some(spelled));
+        }
+    }
+    Ok(None)
+}
+
+struct Document<'a> {
+    key: &'a str,
+    remote: &'a str,
+    query: Option<&'a str>,
+    spelling: Option<&'a Package>,
+    freshness: Freshness,
+    kind: &'static str,
+    limit: usize,
+}
+
 async fn document<T>(
     ctx: &Ctx,
-    path: &str,
-    remote: (&str, Option<&str>),
-    freshness: Freshness,
-    (kind, limit): (&'static str, usize),
+    wanted: Document<'_>,
     parse: impl FnOnce(&[u8]) -> Result<T, String>,
 ) -> Result<Option<T>, ContentError> {
-    let (remote_path, query) = remote;
-    let found = proxy::fetch_from(
+    let Document {
+        key: path,
+        remote: remote_path,
+        query,
+        spelling,
+        freshness,
+        kind,
+        limit,
+    } = wanted;
+    let found = proxy::fetch_capped(
         ctx,
         path,
         freshness,
+        Some(limit as u64),
         || async {
             proxy::remote_url(&ctx.repository, remote_path, query)
                 .map(|url| Some(Origin::new(url).header(header::ACCEPT, JSON_ACCEPT)))
         },
-        || PutAsset::cached(path).kind(kind).content_type(JSON_TYPE),
+        || {
+            let put = PutAsset::cached(path).kind(kind).content_type(JSON_TYPE);
+            match spelling {
+                Some(spelled) => {
+                    put.attributes(json!({ ID: {"scope": spelled.scope, "name": spelled.name} }))
+                }
+                None => put,
+            }
+        },
     )
     .await?;
     let Some(found) = found else {
@@ -137,29 +203,36 @@ async fn document<T>(
 }
 
 pub async fn versions(ctx: &Ctx, package: &Package) -> Result<Option<Vec<String>>, ContentError> {
-    let remote = package.package_path();
-    document(
-        ctx,
-        &format!("{remote}.json"),
-        (&remote, None),
-        Freshness::Metadata,
-        (LISTING_KIND, MAX_LISTING),
-        parse_listing,
-    )
-    .await
+    let wanted = Document {
+        key: &listing_key(package),
+        remote: &package.package_path(),
+        query: None,
+        spelling: Some(package),
+        freshness: Freshness::Metadata,
+        kind: LISTING_KIND,
+        limit: MAX_LISTING,
+    };
+    document(ctx, wanted, parse_listing).await
 }
 
 pub async fn release(ctx: &Ctx, package: &Package) -> Result<Option<Value>, ContentError> {
-    let remote = package.release_path();
-    document(
-        ctx,
-        &format!("{remote}.json"),
-        (&remote, None),
-        Freshness::Content,
-        (RELEASE_KIND, MAX_RELEASE),
-        |body| parse_release(package, body),
-    )
-    .await
+    if package
+        .version
+        .as_ref()
+        .is_none_or(|version| version.len() > MAX_VERSION)
+    {
+        return Ok(None);
+    }
+    let wanted = Document {
+        key: &release_key(package),
+        remote: &package.release_path(),
+        query: None,
+        spelling: Some(package),
+        freshness: Freshness::Content,
+        kind: RELEASE_KIND,
+        limit: MAX_RELEASE,
+    };
+    document(ctx, wanted, |body| parse_release(package, body)).await
 }
 
 pub async fn identifiers(ctx: &Ctx, url: &str) -> Result<Option<BTreeSet<String>>, ContentError> {
@@ -174,16 +247,18 @@ pub async fn identifiers(ctx: &Ctx, url: &str) -> Result<Option<BTreeSet<String>
     let query = url::form_urlencoded::Serializer::new(String::new())
         .append_pair("url", url)
         .finish();
-    document(
-        ctx,
-        &format!("{IDENTIFIERS_PREFIX}{}", URL_SAFE_NO_PAD.encode(url)),
-        ("/identifiers", Some(&query)),
-        Freshness::Metadata,
-        (IDENTIFIERS_KIND, MAX_IDENTIFIERS),
-        parse_identifiers,
-    )
-    .await
-    .map(|found| found.filter(|identifiers| !identifiers.is_empty()))
+    let wanted = Document {
+        key: &format!("{IDENTIFIERS_PREFIX}{}", URL_SAFE_NO_PAD.encode(url)),
+        remote: "/identifiers",
+        query: Some(&query),
+        spelling: None,
+        freshness: Freshness::Metadata,
+        kind: IDENTIFIERS_KIND,
+        limit: MAX_LOOKUP_ANSWER,
+    };
+    document(ctx, wanted, parse_identifiers)
+        .await
+        .map(|found| found.filter(|identifiers| !identifiers.is_empty()))
 }
 
 async fn immutable<F, Fut>(ctx: &Ctx, path: &str, fetch: F) -> Result<Option<Asset>, ContentError>
@@ -378,6 +453,14 @@ fn parse_listing(body: &[u8]) -> Result<Vec<String>, String> {
     let releases = value["releases"]
         .as_object()
         .ok_or_else(|| "it has no releases object".to_owned())?;
+    if releases.len() > MAX_VERSIONS {
+        return Err(format!("it lists more than {MAX_VERSIONS} releases"));
+    }
+    if releases.keys().any(|version| version.len() > MAX_VERSION) {
+        return Err(format!(
+            "it lists a version longer than {MAX_VERSION} bytes"
+        ));
+    }
     let mut versions: Vec<String> = releases
         .iter()
         .filter(|(version, entry)| valid_version(version) && entry["problem"].is_null())
@@ -404,7 +487,7 @@ fn signing_of(value: &Value) -> Result<Option<Value>, String> {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'.' | b'_'));
     let signature_fine = STANDARD
         .decode(signature)
-        .is_ok_and(|bytes| !bytes.is_empty() && bytes.len() <= MAX_PART);
+        .is_ok_and(|bytes| !bytes.is_empty() && bytes.len() <= MAX_SIGNATURE);
     match format_fine && signature_fine {
         true => Ok(Some(json!({
             "signatureFormat": format,
@@ -444,6 +527,9 @@ fn parse_release(package: &Package, body: &[u8]) -> Result<Value, String> {
         Value::Object(_) => value["metadata"].clone(),
         _ => return Err("its metadata is not an object".to_owned()),
     };
+    if metadata.to_string().len() > MAX_PART {
+        return Err(format!("its metadata is larger than {MAX_PART} bytes"));
+    }
     let mut swift = Map::new();
     swift.insert(
         "checksum".to_owned(),
@@ -464,8 +550,19 @@ fn parse_release(package: &Package, body: &[u8]) -> Result<Value, String> {
             Value::String(description.to_owned()),
         );
     }
-    let urls: Vec<String> = metadata["repositoryURLs"]
-        .as_array()
+    let listed = metadata["repositoryURLs"].as_array();
+    if listed.is_some_and(|listed| {
+        listed.len() > MAX_URLS
+            || listed
+                .iter()
+                .filter_map(Value::as_str)
+                .any(|url| url.len() > MAX_URL)
+    }) {
+        return Err(format!(
+            "it lists more than {MAX_URLS} repository URLs or one longer than {MAX_URL} bytes"
+        ));
+    }
+    let urls: Vec<String> = listed
         .into_iter()
         .flatten()
         .filter_map(Value::as_str)
@@ -479,7 +576,32 @@ fn parse_release(package: &Package, body: &[u8]) -> Result<Value, String> {
         swift.insert("signing".to_owned(), signing);
     }
     swift.insert("metadata".to_owned(), metadata);
-    Ok(Value::Object(swift))
+    let controlled = swift.iter().any(|(key, field)| {
+        let free = matches!(key.as_str(), "description" | "metadata");
+        controlled(key, false) || holds_control(field, free)
+    }) || swift
+        .get("metadata")
+        .is_some_and(|metadata| holds_control(&metadata["repositoryURLs"], false));
+    match controlled {
+        true => Err("it holds a control character".to_owned()),
+        false => Ok(Value::Object(swift)),
+    }
+}
+
+fn controlled(text: &str, free: bool) -> bool {
+    text.chars()
+        .any(|c| c.is_control() && !(free && matches!(c, '\t' | '\n' | '\r')))
+}
+
+fn holds_control(value: &Value, free: bool) -> bool {
+    match value {
+        Value::String(text) => controlled(text, free),
+        Value::Array(items) => items.iter().any(|item| holds_control(item, free)),
+        Value::Object(fields) => fields
+            .iter()
+            .any(|(key, field)| controlled(key, false) || holds_control(field, free)),
+        _ => false,
+    }
 }
 
 fn valid_identifier(identifier: &str) -> bool {
@@ -493,6 +615,9 @@ fn parse_identifiers(body: &[u8]) -> Result<BTreeSet<String>, String> {
     let listed = value["identifiers"]
         .as_array()
         .ok_or_else(|| "it has no identifiers array".to_owned())?;
+    if listed.len() > MAX_IDENTIFIERS {
+        return Err(format!("it lists more than {MAX_IDENTIFIERS} identifiers"));
+    }
     Ok(listed
         .iter()
         .filter_map(Value::as_str)
@@ -617,6 +742,54 @@ mod tests {
         );
         assert!(parse_listing(b"<html></html>").is_err());
         assert!(parse_listing(b"{\"releases\": []}").is_err());
+        let many: Map<String, Value> = (0..=MAX_VERSIONS)
+            .map(|minor| (format!("1.{minor}.0"), json!({})))
+            .collect();
+        assert!(parse_listing(json!({"releases": many}).to_string().as_bytes()).is_err());
+        let long = format!("1.0.0-{}", "a".repeat(MAX_VERSION));
+        assert!(parse_listing(json!({"releases": {long: {}}}).to_string().as_bytes()).is_err());
+        let identifiers: Vec<String> = (0..=MAX_IDENTIFIERS).map(|n| format!("a.b{n}")).collect();
+        assert!(
+            parse_identifiers(json!({ "identifiers": identifiers }).to_string().as_bytes())
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn release_metadata_with_too_much_or_control_characters_is_refused() {
+        let release = |metadata: Value, signature: String| {
+            json!({"resources": [{"name": "source-archive", "checksum": "ab".repeat(32),
+                "signing": {"signatureFormat": "cms-1.0.0", "signatureBase64Encoded": signature}}],
+                "metadata": metadata})
+            .to_string()
+        };
+        let small = STANDARD.encode([1u8; 16]);
+        for accepted in [
+            json!({"description": "d"}),
+            json!({"description": "one\r\ntwo\tthree"}),
+        ] {
+            assert!(parse_release(&package(), release(accepted, small.clone()).as_bytes()).is_ok());
+        }
+        for refused in [
+            release(json!({"description": "a\u{0}b"}), small.clone()),
+            release(
+                json!({"repositoryURLs": ["https://x.example/a\nb"]}),
+                small.clone(),
+            ),
+            release(json!({"author": {"na\u{1b}me": "x"}}), small.clone()),
+            release(json!({"description": "x".repeat(MAX_PART)}), small.clone()),
+            release(
+                json!({"repositoryURLs": vec!["https://x.example/a"; MAX_URLS + 1]}),
+                small.clone(),
+            ),
+            release(
+                json!({"repositoryURLs": [format!("https://x.example/{}", "a".repeat(MAX_URL))]}),
+                small.clone(),
+            ),
+            release(json!({}), STANDARD.encode(vec![1u8; MAX_SIGNATURE + 1])),
+        ] {
+            assert!(parse_release(&package(), refused.as_bytes()).is_err());
+        }
     }
 
     #[test]

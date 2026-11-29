@@ -215,20 +215,24 @@ async fn ready() -> (Fixture, Remote) {
     };
     let app = Router::new().fallback(upstream).with_state(remote.clone());
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    proxy(&fixture, "swift-proxy", &remote.address, 0).await;
+    (fixture, remote)
+}
+
+async fn proxy(fixture: &Fixture, name: &str, address: &str, max_age: u32) {
     create(
-        &fixture,
+        fixture,
         "proxy",
         json!({
-            "name": "swift-proxy",
+            "name": name,
             "online": true,
             "storage": {"blobStoreName": "default", "strictContentTypeValidation": true},
-            "proxy": {"remoteUrl": format!("http://{}", remote.address), "contentMaxAge": 0, "metadataMaxAge": 0},
+            "proxy": {"remoteUrl": format!("http://{address}"), "contentMaxAge": max_age, "metadataMaxAge": max_age},
             "negativeCache": {"enabled": true, "timeToLive": 1440},
             "httpClient": {"blocked": false, "autoBlock": true},
         }),
     )
     .await;
-    (fixture, remote)
 }
 
 async fn create(fixture: &Fixture, kind: &str, body: Value) {
@@ -369,6 +373,9 @@ async fn a_proxy_serves_the_remote_registry_under_its_own_address_and_keeps_the_
     assert_eq!(refused.headers["content-type"], "application/problem+json");
 
     remote.down.store(true, Ordering::SeqCst);
+    let stale = get(&fixture, base, JSON).await;
+    assert_eq!(stale.status, StatusCode::OK, "{}", stale.text());
+    assert!(stale.json()["releases"]["1.1.1"].is_object());
     let cached = get(&fixture, &format!("{base}/1.1.1.zip"), ZIP).await;
     assert_eq!(cached.status, StatusCode::OK, "{}", cached.text());
     assert_eq!(cached.body, archive);
@@ -404,6 +411,7 @@ async fn answers_the_remote_does_not_have_or_that_do_not_match_their_checksum_ar
     remote.release("mona/LinkedList", "1.0.0", &genuine, &genuine, &forged);
     remote.release("mona/LinkedList", "1.2.0", &genuine, &forged, &genuine);
     remote.answer("/mona/Broken", &[], "<html>a page</html>");
+    remote.answer("/mona/Huge", &[], vec![b' '; 3 * 1024 * 1024]);
 
     let missing = get(&fixture, &format!("{base}/2.0.0"), JSON).await;
     assert_eq!(missing.status, StatusCode::NOT_FOUND);
@@ -414,11 +422,19 @@ async fn answers_the_remote_does_not_have_or_that_do_not_match_their_checksum_ar
             .status,
         StatusCode::NOT_FOUND
     );
-    assert!(!kept(&fixture, "/mona/LinkedList/2.0.0.json").await);
+    assert!(!kept(&fixture, "/mona/linkedlist/2.0.0.json").await);
 
-    let broken = get(&fixture, "/repository/swift-proxy/mona/Broken", JSON).await;
-    assert_eq!(broken.status, StatusCode::BAD_GATEWAY);
-    assert!(!kept(&fixture, "/mona/Broken.json").await);
+    for name in ["Broken", "Huge"] {
+        let refused = get(
+            &fixture,
+            &format!("/repository/swift-proxy/mona/{name}"),
+            JSON,
+        )
+        .await;
+        assert_eq!(refused.status, StatusCode::BAD_GATEWAY, "{name}");
+        let key = format!("/mona/{}.json", name.to_lowercase());
+        assert!(!kept(&fixture, &key).await, "{name}");
+    }
 
     for version in ["1.0.0", "1.2.0"] {
         let refused = get(&fixture, &format!("{base}/{version}.zip"), ZIP).await;
@@ -451,6 +467,12 @@ async fn a_package_a_hosted_member_holds_is_never_asked_of_the_proxies_of_a_grou
         &[],
         json!({"identifiers": ["acme.Other", "mona.LinkedList"]}).to_string(),
     );
+    remote.answer(
+        "/identifiers?url=https://github.com/mona/LinkedList",
+        &[],
+        json!({"identifiers": ["acme.Other"]}).to_string(),
+    );
+    proxy(&fixture, "swift-dead", "127.0.0.1:9", 0).await;
     create(
         &fixture,
         "hosted",
@@ -463,7 +485,7 @@ async fn a_package_a_hosted_member_holds_is_never_asked_of_the_proxies_of_a_grou
         "group",
         json!({"name": "swift-group", "online": true,
             "storage": {"blobStoreName": "default", "strictContentTypeValidation": true},
-            "group": {"memberNames": ["swift-hosted", "swift-proxy"]}}),
+            "group": {"memberNames": ["swift-hosted", "swift-dead", "swift-proxy"]}}),
     )
     .await;
     let hosted = source("1.0.0");
@@ -480,7 +502,12 @@ async fn a_package_a_hosted_member_holds_is_never_asked_of_the_proxies_of_a_grou
     assert_eq!(releases.status, StatusCode::OK, "{}", releases.text());
     assert_eq!(releases.json()["releases"].as_object().unwrap().len(), 1);
     assert!(releases.json()["releases"]["1.0.0"].is_object());
-    for path in ["mona/LinkedList/1.1.1", "mona/LinkedList/1.1.1.zip"] {
+    for path in [
+        "mona/LinkedList/1.1.1",
+        "mona/LinkedList/1.1.1.zip",
+        "mona/LinkedList/1.1.1/Package.swift",
+        "mona/LinkedList/1.1.1/Package.swift?swift-version=5.9",
+    ] {
         let hidden = get(&fixture, &format!("{group}/{path}"), JSON).await;
         assert_eq!(hidden.status, StatusCode::NOT_FOUND, "{path}");
     }
@@ -506,11 +533,46 @@ async fn a_package_a_hosted_member_holds_is_never_asked_of_the_proxies_of_a_grou
     let zip = get(&fixture, &format!("{group}/acme/Other/2.0.0.zip"), ZIP).await;
     assert_eq!(zip.status, StatusCode::OK, "{}", zip.text());
     assert_eq!(zip.body, other);
-    let identifiers = get(
-        &fixture,
-        &format!("{group}/identifiers?url=https://github.com/acme/Other"),
-        JSON,
-    )
-    .await;
-    assert_eq!(identifiers.json(), json!({"identifiers": ["acme.Other"]}));
+    for (url, answer) in [
+        ("https://github.com/acme/Other", "acme.Other"),
+        ("https://github.com/mona/LinkedList", "mona.LinkedList"),
+    ] {
+        let found = get(&fixture, &format!("{group}/identifiers?url={url}"), JSON).await;
+        assert_eq!(found.json(), json!({ "identifiers": [answer] }), "{url}");
+    }
+    assert!(
+        remote
+            .asked("/identifiers?url=https://github.com/mona/LinkedList")
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn spellings_of_a_package_share_one_fresh_cache_entry() {
+    let (fixture, remote) = ready().await;
+    proxy(&fixture, "swift-fresh", &remote.address, 60).await;
+    remote.listing("mona/LinkedList", &["1.1.1"]);
+    for spelling in ["mona/LinkedList", "MONA/linkedlist"] {
+        let listed = get(
+            &fixture,
+            &format!("/repository/swift-fresh/{spelling}"),
+            JSON,
+        )
+        .await;
+        assert_eq!(listed.status, StatusCode::OK, "{}", listed.text());
+        assert!(
+            listed.json()["releases"]["1.1.1"]["url"]
+                .as_str()
+                .unwrap()
+                .ends_with("/repository/swift-fresh/mona/LinkedList/1.1.1")
+        );
+    }
+    assert_eq!(remote.asked("/mona/LinkedList").len(), 1);
+    let kept: Vec<String> = store::under(fixture.state.db().conn(), "swift-fresh", "/", 10)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|asset| asset.path)
+        .collect();
+    assert_eq!(kept, ["/mona/linkedlist.json"]);
 }
