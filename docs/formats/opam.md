@@ -25,10 +25,19 @@ opam update
 ## Credentials
 
 opam has no setting for credentials. A repository that is not readable by the anonymous user (see
-[anonymous access](../configure/authentication.md#anonymous-access)) would need them in the URL
-(`https://user:<access token>@astrum.example.com/repository/ocaml`). That has **not been checked with a
-real opam client**, so do not rely on it: until it has been, allow anonymous reads on the repository, or
-let only your own network reach it.
+[anonymous access](../configure/authentication.md#anonymous-access)) needs them in the URL:
+
+```shell
+opam repo add astrum http://user:<password>@astrum.example.com/repository/ocaml --set-default
+```
+
+This was checked on 2026-11-29 with opam 2.6.1 (see [what was checked](#checked-with-opam)): `opam repo add`,
+`opam update` and the download of an archive from `cache/` all sent the credentials, and without them
+`opam repo add` failed with `code 401 while downloading .../index.tar.gz`. It has two costs. opam prints the
+URL with the password in the output of `opam repo list` and `opam update`, and it keeps the URL as plain
+text in `repo/repos-config` of its root and in its log files, so use a user that can only read, and keep
+the root of opam readable by its owner only. The check used the password of a user; an access token in
+the password position was not tried.
 
 ## Layout
 
@@ -128,3 +137,41 @@ The digest of every cache file is checked against its path before the file is st
 not match is not stored and answers `502 Bad Gateway`. A proxy answers `GET` and `HEAD` only.
 Packages whose archives opam.ocaml.org does not hold in its cache are downloaded by opam from the `url`
 of each package, from the sites of their authors, and do not go through this repository.
+
+## Checked with opam
+
+Checked on 2026-11-29 with opam 2.6.1 (the static macOS arm64 binary of the release, `OPAMROOT` in a
+temporary directory) against a local server over plain HTTP. The root was made with
+`opam init --bare --no-setup --disable-sandboxing -y`: there is no switch, so nothing was built or
+installed, `--all-switches` was not exercised, and the check did not show whether `--disable-sandboxing`
+is needed (opam only reads and downloads here).
+
+Proxy of `https://opam.ocaml.org`:
+
+- `opam repo add astrum-proxy http://127.0.0.1:18081/repository/opam-proxy/ --set-default`, then
+  `opam repo remove default --all`: the index (5.3 MB) came through the proxy. The first add took about
+  3.5 minutes, which includes the proxy fetching the index from the remote and opam reading it;
+  `opam update` afterwards answered `no changes` in 8 seconds.
+- `opam show ocamlfind` listed the versions of the remote and `opam show dune` showed `3.25.0`.
+- `opam source dune` (a package whose checksums are sha256 and sha512) got the archive from
+  `cache/sha256/<xx>/<digest>` of the proxy, which kept it; after the download cache of opam was removed,
+  the same command was answered from the proxy's stored file (the download count of the asset grew and its
+  creation time did not change).
+- A package whose opam file lists an md5 checksum, such as `ocamlfind.1.9.8`, did not use the proxy for its
+  archive: opam asked `cache/md5/ca/<digest>`, the proxy answered `404 Not Found` (it passes sha256 and
+  sha512 cache paths only), and opam downloaded the archive from the `url` of the package on
+  github.com. In a network that cannot reach the sites of the authors such a package cannot be fetched
+  through the proxy.
+
+Hosted repository:
+
+- A minimal package went up with `curl -T`: `packages/hello/hello.1.0/opam` answered `201 Created`, and a
+  tarball at `cache/sha256/<xx>/<digest>` `201 Created`; sending the tarball again answered `204 No Content`.
+  `index.tar.gz` then held `repo` and `packages/hello/hello.1.0/opam`.
+- `opam repo add astrum-hosted http://user:<password>@127.0.0.1:18081/repository/opam-hosted/ --set-default`,
+  `opam update`, `opam show hello` and `opam source hello.1.0` worked. The `url` of the package was
+  `https://example.invalid/...`, which does not resolve, and the archive came from `cache/`.
+
+Not checked: `opam install` of a package, an access token as the password in the URL, uploads with an
+access token (the uploads used an administrator's password), and group-like use of several repositories
+with `--rank`.

@@ -16,6 +16,8 @@ pub const BLOB_KIND: &str = "blob";
 
 const ANONYMOUS_PULL: &str = "Bearer QQ==";
 const OCI_INDEX: &str = "application/vnd.oci.image.index.v1+json";
+const OCI_INDEX_OR_MANIFEST: &str =
+    "application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json";
 const CORE: &str = "homebrew/core";
 const API_NAMESPACE: &str = "api";
 
@@ -105,15 +107,60 @@ pub async fn fetch(
             )
             .await
         }
-        Item::Blob { image, hex } => blob(ctx, flights, registry, path, image, hex).await,
+        Item::ManifestDigest { image, hex } => {
+            addressed(
+                ctx,
+                flights,
+                registry,
+                path,
+                Addressed::Manifest,
+                image,
+                hex,
+            )
+            .await
+        }
+        Item::Blob { image, hex } => {
+            addressed(ctx, flights, registry, path, Addressed::Blob, image, hex).await
+        }
     }
 }
 
-async fn blob(
+#[derive(Clone, Copy)]
+enum Addressed {
+    Blob,
+    Manifest,
+}
+
+impl Addressed {
+    fn segment(self) -> &'static str {
+        match self {
+            Self::Blob => "blobs",
+            Self::Manifest => "manifests",
+        }
+    }
+
+    fn kind(self) -> &'static str {
+        match self {
+            Self::Blob => BLOB_KIND,
+            Self::Manifest => MANIFEST_KIND,
+        }
+    }
+
+    fn headers(self) -> Vec<(header::HeaderName, String)> {
+        let mut headers = vec![(header::AUTHORIZATION, ANONYMOUS_PULL.to_owned())];
+        if let Self::Manifest = self {
+            headers.push((header::ACCEPT, OCI_INDEX_OR_MANIFEST.to_owned()));
+        }
+        headers
+    }
+}
+
+async fn addressed(
     ctx: &Ctx,
     flights: &Flights,
     registry: &str,
     path: &str,
+    what: Addressed,
     image: &str,
     hex: &str,
 ) -> Result<Option<Asset>, ContentError> {
@@ -125,13 +172,8 @@ async fn blob(
     if let Some(found) = store::find(ctx.db(), ctx.name(), path).await? {
         return Ok(Some(found));
     }
-    let url = registry_url(registry, image, &format!("blobs/sha256:{hex}"))?;
-    let remote = proxy::request(
-        ctx,
-        url,
-        &[(header::AUTHORIZATION, ANONYMOUS_PULL.to_owned())],
-    )
-    .await?;
+    let url = registry_url(registry, image, &format!("{}/sha256:{hex}", what.segment()))?;
+    let remote = proxy::request(ctx, url, &what.headers()).await?;
     match remote.status {
         StatusCode::OK => {}
         StatusCode::NOT_FOUND | StatusCode::GONE => return Ok(None),
@@ -151,17 +193,16 @@ async fn blob(
         tracing::warn!(
             repository = ctx.name(),
             path,
-            "the registry sent a blob that does not match its digest"
+            kind = what.kind(),
+            "the registry sent content that does not match its digest"
         );
         return Err(ContentError::BadGateway(format!(
-            "the registry sent a blob that does not match sha256:{hex}"
+            "the registry sent content that does not match sha256:{hex}"
         )));
     }
-    let mut put = PutAsset::cached(path).kind(BLOB_KIND).component(component(
-        CORE,
-        image,
-        &format!("sha256:{hex}"),
-    ));
+    let mut put = PutAsset::cached(path)
+        .kind(what.kind())
+        .component(component(CORE, image, &format!("sha256:{hex}")));
     put.content_type = content_type;
     store::adopt(ctx, put, &written).await.map(Some)
 }

@@ -73,7 +73,9 @@ impl Format for Homebrew {
             .ok_or_else(|| ContentError::not_found(format!("{} was not found", request.path)))?;
         let options = match item {
             Item::Blob { .. } => Serve::download(),
-            Item::Api { .. } | Item::Manifest { .. } => Serve::default(),
+            Item::Api { .. } | Item::Manifest { .. } | Item::ManifestDigest { .. } => {
+                Serve::default()
+            }
         };
         serve(&ctx, &found, &request.method, &request.headers, options).await
     }

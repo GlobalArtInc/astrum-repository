@@ -11,6 +11,7 @@ pub enum Item {
     Api { endpoint: String },
     Blob { image: String, hex: String },
     Manifest { image: String, tag: String },
+    ManifestDigest { image: String, hex: String },
 }
 
 fn api_file(name: &str) -> bool {
@@ -74,10 +75,16 @@ pub fn parse(path: &str) -> Option<Item> {
                     image,
                     hex: digest_hex(reference)?.to_owned(),
                 }),
-                ["manifests", reference] if tag(reference) => Some(Item::Manifest {
-                    image,
-                    tag: (*reference).to_owned(),
-                }),
+                ["manifests", reference] => match digest_hex(reference) {
+                    Some(hex) => Some(Item::ManifestDigest {
+                        image,
+                        hex: hex.to_owned(),
+                    }),
+                    None => tag(reference).then(|| Item::Manifest {
+                        image,
+                        tag: (*reference).to_owned(),
+                    }),
+                },
                 _ => None,
             }
         }
@@ -164,6 +171,28 @@ mod tests {
             assert_eq!(parse(&path(bad)), None, "{bad}");
         }
         assert_eq!(parse("/v2/homebrew/core/a/b/c/manifests/1"), None);
+    }
+
+    #[test]
+    fn manifests_are_also_named_by_a_lowercase_sha256_digest() {
+        let path = |reference: &str| format!("/v2/homebrew/core/openssl/3/manifests/{reference}");
+        assert_eq!(
+            parse(&path(&format!("sha256:{HEX}"))),
+            Some(Item::ManifestDigest {
+                image: "openssl/3".to_owned(),
+                hex: HEX.to_owned(),
+            })
+        );
+        for bad in [
+            "sha256:".to_owned(),
+            format!("sha256:{}", &HEX[1..]),
+            format!("sha256:{HEX}0"),
+            format!("sha256:{}", HEX.to_uppercase()),
+            format!("sha512:{HEX}"),
+            format!("sha256:{}g", &HEX[1..]),
+        ] {
+            assert_eq!(parse(&path(&bad)), None, "{bad}");
+        }
     }
 
     #[test]
