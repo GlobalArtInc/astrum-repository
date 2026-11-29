@@ -1,0 +1,121 @@
+name: e2e
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - "crates/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/e2e.yml"
+  schedule:
+    - cron: "41 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+
+jobs:
+  e2e:
+    name: playwright
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: astrum
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+          --tmpfs /var/lib/postgresql/data
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Install the toolchain from rust-toolchain.toml
+        run: |
+          rustup toolchain install
+          rustc --version
+          cargo --version
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: e2e
+          cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Check the tools the specs call
+        run: |
+          set -eu
+          if ! command -v psql >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+          fi
+          for tool in psql gpg openssl curl; do
+            command -v "$tool"
+          done
+
+      - name: Install the web dependencies
+        working-directory: web
+        run: corepack pnpm install --frozen-lockfile
+
+      - name: Build the web UI
+        working-directory: web
+        run: corepack pnpm build
+
+      - name: Build the server and the LDAP fixture
+        run: cargo build --locked --bin astrum --bin astrum-test-ldap
+
+      - name: Install Chromium
+        working-directory: web
+        run: |
+          set -eu
+          corepack pnpm exec playwright install --with-deps chromium
+          echo "ASTRUM_E2E_CHROMIUM=$(node -e "console.log(require('@playwright/test').chromium.executablePath())")" >> "$GITHUB_ENV"
+
+      - name: Copy the binaries
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/astrum-bin"
+          cp target/debug/astrum target/debug/astrum-test-ldap "$RUNNER_TEMP/astrum-bin/"
+          echo "ASTRUM_BIN=$RUNNER_TEMP/astrum-bin/astrum" >> "$GITHUB_ENV"
+          echo "ASTRUM_TEST_LDAP_BIN=$RUNNER_TEMP/astrum-bin/astrum-test-ldap" >> "$GITHUB_ENV"
+
+      - name: Run the specs
+        working-directory: web
+        env:
+          ASTRUM_WEB_DIR: ${{ github.workspace }}/web/dist
+          ASTRUM_E2E_DATABASE_URL: postgres://postgres:astrum@127.0.0.1:5432/postgres
+        run: |
+          test -x "$ASTRUM_E2E_CHROMIUM"
+          corepack pnpm e2e
+
+      - name: Upload the results
+        if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: e2e-results
+          path: web/test-results
+          retention-days: 3
+          if-no-files-found: ignore
