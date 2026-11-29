@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::io::Read;
 
-const MAX_MANIFEST: usize = 1024 * 1024;
+pub const MAX_MANIFEST: usize = 1024 * 1024;
 const MAC_RESOURCES: &str = "__MACOSX";
 
 pub const MANIFEST: &str = "Package.swift";

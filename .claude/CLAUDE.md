@@ -118,7 +118,7 @@ repository is public: never commit secrets.
   server challenged with Basic, the Rust server challenges with Bearer.
 - Owner to decide, from M4: the Rust SSRF guard also blocks 100.64/10, 0/8, multicast and broadcast, which
   the Java server allowed; unchanged proxy remote URLs are not re-checked on save and unresolvable hosts are
-  accepted (the Java server refused both); Swift proxies answer 503; the HTTP client of the server does not use the environment proxy
+  accepted (the Java server refused both); the HTTP client of the server does not use the environment proxy
   (`HTTPS_PROXY`), only the HTTP settings; the SSRF page exists only in the new UI and is kept out of the
   settings hub; storing uploaded maven checksum files.
 - A fresh environment needs: the Rust toolchain of `rust-toolchain.toml`; PostgreSQL for tests
