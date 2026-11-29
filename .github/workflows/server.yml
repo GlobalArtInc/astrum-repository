@@ -178,6 +178,12 @@ jobs:
     name: container image
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    env:
+      IMAGE: globalartltd/astrum-repository
     steps:
       - uses: actions/checkout@v7.0.1
 
@@ -263,21 +269,83 @@ jobs:
         run: docker rm -f astrum-ci astrum-ci-db >/dev/null 2>&1 || true
 
       - name: Publish
+        id: publish
         if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
           TAGS: ${{ steps.tag.outputs.tags }}
         run: |
-          set -eu
-          image=globalartltd/astrum-repository
+          set -euo pipefail
           printf '%s' "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
+          digest=""
           for tag in $TAGS; do
-            docker tag astrum-server:ci "$image:$tag"
-            docker push "$image:$tag"
+            docker tag astrum-server:ci "$IMAGE:$tag"
+            docker push "$IMAGE:$tag"
+            pushed="$(docker buildx imagetools inspect "$IMAGE:$tag" --format '{{json .Manifest}}' | jq -r .digest)"
+            if [[ ! "$pushed" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "unexpected digest for $IMAGE:$tag: $pushed" >&2
+              exit 1
+            fi
+            if [ -n "$digest" ] && [ "$pushed" != "$digest" ]; then
+              echo "$IMAGE:$tag is $pushed, expected $digest" >&2
+              exit 1
+            fi
+            digest="$pushed"
             case "$tag" in
               edge|latest) ;;
-              *) echo "published $image:$tag" ;;
+              *) echo "published $IMAGE:$tag" ;;
             esac
           done
-          docker logout
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Install cosign
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        uses: sigstore/cosign-installer@v4.1.4
+
+      - name: Sign the image
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        env:
+          DIGEST: ${{ steps.publish.outputs.digest }}
+        run: |
+          set -eu
+          if [[ ! "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "unexpected digest: $DIGEST" >&2
+            exit 1
+          fi
+          cosign sign --yes "$IMAGE@$DIGEST"
+
+      - name: Generate the SBOM
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        uses: anchore/sbom-action@v0.24.4
+        with:
+          image: docker:astrum-server:ci
+          format: spdx-json
+          output-file: sbom.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Attest the SBOM
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        env:
+          DIGEST: ${{ steps.publish.outputs.digest }}
+        run: |
+          set -eu
+          if [[ ! "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "unexpected digest: $DIGEST" >&2
+            exit 1
+          fi
+          cosign attest --yes --type spdxjson --predicate sbom.spdx.json "$IMAGE@$DIGEST"
+
+      - name: Attest the build provenance
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        uses: actions/attest-build-provenance@v4.2.2
+        with:
+          subject-name: docker.io/${{ env.IMAGE }}
+          subject-digest: ${{ steps.publish.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
+
+      - name: Sign out of Docker Hub
+        if: always() && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        run: docker logout
