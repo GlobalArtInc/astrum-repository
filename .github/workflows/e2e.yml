@@ -80,6 +80,10 @@ jobs:
         working-directory: web
         run: corepack pnpm install --frozen-lockfile
 
+      - name: Pull the translations
+        working-directory: web
+        run: node ../tools/i18n/i18n.mjs pull
+
       - name: Build the web UI
         working-directory: web
         run: corepack pnpm build
