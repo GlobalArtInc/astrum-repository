@@ -476,7 +476,7 @@ dependencies = [
 name = "astrum-format-alpine"
 version = "3.0.4"
 dependencies = [
- "aes 0.8.4",
+ "aes 0.9.4",
  "astrum-blob",
  "astrum-content",
  "astrum-db",

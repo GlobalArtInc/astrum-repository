@@ -76,7 +76,7 @@ astrum-signature = { path = "crates/astrum-signature" }
 astrum-tasks = { path = "crates/astrum-tasks" }
 astrum-testkit = { path = "crates/astrum-testkit" }
 
-aes = "0.8"
+aes = "0.9"
 aes-gcm = "0.10"
 anyhow = "1"
 argon2 = { version = "0.5", features = ["std"] }
