@@ -1,9 +1,13 @@
 pub mod ldap;
 pub mod oidc;
 pub mod s3;
+mod template;
 pub mod tls;
 
-use std::sync::atomic::{AtomicU32, Ordering};
+#[cfg(test)]
+mod tests;
+
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use astrum_db::{DatabaseConfig, DatabaseUrl};
@@ -16,6 +20,7 @@ static NEXT: AtomicU32 = AtomicU32::new(0);
 pub struct TestDatabase {
     admin: DatabaseUrl,
     url: DatabaseUrl,
+    touched: AtomicBool,
 }
 
 impl TestDatabase {
@@ -32,44 +37,61 @@ impl TestDatabase {
         Self {
             url: admin.with_database(&name),
             admin,
+            touched: AtomicBool::new(false),
         }
     }
 
     pub fn name(&self) -> &str {
+        self.touch();
         self.url.database()
     }
 
     pub fn url(&self) -> &DatabaseUrl {
+        self.touch();
         &self.url
     }
 
     pub fn admin_url(&self) -> &DatabaseUrl {
+        self.touch();
         &self.admin
     }
 
     pub fn config(&self) -> DatabaseConfig {
+        self.touch();
         DatabaseConfig::new(self.url.clone())
     }
 
     pub async fn connect(&self) -> astrum_db::Database {
-        astrum_db::Database::connect(&self.config())
-            .await
-            .expect("the test database accepts connections")
+        self.touch();
+        self.open().await
     }
 
     pub async fn migrated(&self) -> astrum_db::Database {
-        let db = self.connect().await;
+        if !self.touched.swap(true, Ordering::SeqCst) {
+            template::clone_into(&self.admin, self.url.database()).await;
+        }
+        let db = self.open().await;
         db.migrate()
             .await
             .expect("migrations apply to an empty database");
         db
+    }
+
+    fn touch(&self) {
+        self.touched.store(true, Ordering::SeqCst);
+    }
+
+    async fn open(&self) -> astrum_db::Database {
+        astrum_db::Database::connect(&DatabaseConfig::new(self.url.clone()))
+            .await
+            .expect("the test database accepts connections")
     }
 }
 
 impl Drop for TestDatabase {
     fn drop(&mut self) {
         let admin = self.admin.clone();
-        let name = self.name().to_owned();
+        let name = self.url.database().to_owned();
         let dropped = std::thread::spawn(move || {
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
@@ -86,7 +108,7 @@ impl Drop for TestDatabase {
         })
         .join();
         if !matches!(dropped, Ok(Some(_))) {
-            eprintln!("the test database {} was left behind", self.name());
+            eprintln!("the test database {} was left behind", self.url.database());
         }
     }
 }
