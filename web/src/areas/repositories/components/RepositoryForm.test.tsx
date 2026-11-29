@@ -380,11 +380,23 @@ describe('the repository form', () => {
     expect(getPath(onSubmit.mock.calls[0]?.[0] as RepositoryDocument, ['routingRuleName'])).toBeNull();
   });
 
-  it('has no routing rule for groups, like the old form', () => {
-    const document = structuredClone(BY_KEY['raw/group/min'] as RepositoryDocument);
-    document.routingRuleName = 'kept-rule';
-    renderForm({ document });
-    expect(screen.queryByRole('combobox', { name: /Routing Rule/ })).not.toBeInTheDocument();
+  it('offers the routing rule on a group and saves the chosen one', async () => {
+    const server = fakeServer({
+      'GET /service/rest/v1/routing-rules': () =>
+        jsonResponse([
+          { name: 'block-sources', description: '', mode: 'BLOCK', matchers: ['/src/.*'] },
+          { name: 'only-org', description: '', mode: 'ALLOW', matchers: ['/org/.*'] },
+        ]),
+    });
+    vi.stubGlobal('fetch', server.fetch);
+    const { onSubmit } = renderForm({ document: BY_KEY['raw/group/min'] as RepositoryDocument });
+    const select = screen.getByRole('combobox', { name: /Routing Rule/ });
+    await waitFor(() => expect(server.calls.some((call) => call.path.endsWith('/routing-rules'))).toBe(true));
+    await userEvent.click(select);
+    await userEvent.click(screen.getByRole('option', { name: 'only-org (ALLOW)' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(getPath(onSubmit.mock.calls[0]?.[0] as RepositoryDocument, ['routingRuleName'])).toBe('only-org');
   });
 
   it('has no routing rule for hosted repositories', () => {

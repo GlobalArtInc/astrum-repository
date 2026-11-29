@@ -260,7 +260,7 @@ export function RepositoryForm(props: RepositoryFormProps) {
   const canReadPolicies = useCan('astrum:policies:read');
   const policyOptions = usePolicyOptions(values.policyName, sections.policy(spec) && canReadPolicies);
   const cleanupOptions = useCleanupOptions(spec.format, values.cleanupPolicies, !sections.group(spec));
-  const routingRules = useRoutingOptions(values.routingRuleName, sections.proxy(spec));
+  const routingRules = useRoutingOptions(values.routingRuleName, sections.routingRule(spec));
   const domainCheck = useDomainCheck(values.domainHost);
   const address = domainAddress(values, window.location.protocol);
   const shownAddress =
@@ -1004,37 +1004,38 @@ export function RepositoryForm(props: RepositoryFormProps) {
           </Section>
         )}
 
+        {sections.routingRule(spec) && (
+          <Section
+            title={t('repositories.form.sections.routing')}
+            description={t('repositories.form.sections.routingText')}
+          >
+            <SelectInput
+              name="routingRuleName"
+              error={form.errors.routingRuleName}
+              value={values.routingRuleName === '' ? NONE : values.routingRuleName}
+              onChange={(value) => form.set('routingRuleName', value === NONE ? '' : value)}
+              disabled={readOnly}
+              label={t('repositories.form.routingRule')}
+              hint={t('repositories.form.routingRuleHint')}
+              options={routingOptions}
+            />
+          </Section>
+        )}
+
         {sections.proxy(spec) && (
-          <>
-            <Section
-              title={t('repositories.form.sections.routing')}
-              description={t('repositories.form.sections.routingText')}
-            >
-              <SelectInput
-                name="routingRuleName"
-                error={form.errors.routingRuleName}
-                value={values.routingRuleName === '' ? NONE : values.routingRuleName}
-                onChange={(value) => form.set('routingRuleName', value === NONE ? '' : value)}
-                disabled={readOnly}
-                label={t('repositories.form.routingRule')}
-                hint={t('repositories.form.routingRuleHint')}
-                options={routingOptions}
-              />
-            </Section>
-            <Section title={t('repositories.form.sections.negativeCache')}>
-              <CheckInput
-                {...field('negativeCacheEnabled')}
-                label={t('repositories.form.negativeCacheEnabled')}
-                description={t('repositories.form.negativeCacheEnabledHint')}
-              />
-              <NumberInput
-                {...field('timeToLive')}
-                label={t('repositories.form.timeToLive')}
-                hint={t('repositories.form.timeToLiveHint')}
-                min={0}
-              />
-            </Section>
-          </>
+          <Section title={t('repositories.form.sections.negativeCache')}>
+            <CheckInput
+              {...field('negativeCacheEnabled')}
+              label={t('repositories.form.negativeCacheEnabled')}
+              description={t('repositories.form.negativeCacheEnabledHint')}
+            />
+            <NumberInput
+              {...field('timeToLive')}
+              label={t('repositories.form.timeToLive')}
+              hint={t('repositories.form.timeToLiveHint')}
+              min={0}
+            />
+          </Section>
         )}
 
         {sections.group(spec) && (

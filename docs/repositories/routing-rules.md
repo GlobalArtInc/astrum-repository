@@ -37,11 +37,10 @@ folder itself; write `/com/example/.*`.
 - **Groups.** A group skips a member whose rule does not serve the path, as if the member did not have
   the file. When no other member has it, the group answers `404`. For documents a group merges from its
   members, such as `maven-metadata.xml`, the skipped member contributes nothing.
+- **A rule assigned to the group itself.** The group answers `403` with the same text for a path the
+  rule does not serve, before it asks any member. Set it in the **Routing Rule** section of the group's
+  form, or with `routingRuleName` over REST.
 - **Hosted repositories** have no routing rule.
-
-The repository form offers routing rules for proxies only. Over REST a group can carry
-`routingRuleName` too; it then answers `403` itself for the paths its rule does not serve, and a group
-that contains it skips it for those paths.
 
 A changed rule takes effect within ten seconds.
 
@@ -64,7 +63,7 @@ in words.
 
 ## Assigning a rule to a repository
 
-Open the proxy under **Settings → Repository → Repositories**. In its **Routing Rule** section choose
+Open the proxy or the group under **Settings → Repository → Repositories**. In its **Routing Rule** section choose
 the rule under **Routing Rule**, or **None (allow every request)**, and save. Over REST the repository
 takes:
 
