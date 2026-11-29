@@ -180,6 +180,14 @@ repository is public: never commit secrets.
   workflow then publishes `globalartltd/astrum-repository:X.Y.Z` and `latest`; create the GitHub release with
   notes for the changes since the previous tag, and deploy production with `astrum_next_version: "X.Y.Z"`.
   Main keeps the released version until the next release pull request raises it.
+- Dependabot (`.github/dependabot.yml`, weekly) opens the dependency pull requests; `dependabot-automerge.yml`
+  squash-merges one once every check on its head commit is green, deletes its branch and dispatches `Server`
+  and `Docs` for the paths it touched, because a merge made with the workflow token starts no push workflows.
+  Those images are published but not deployed: the deploy steps above stay manual. Dependabot runs see no
+  Actions secrets, so `ASTRUM_OWNLATE_TOKEN` must also exist as a Dependabot secret
+  (`gh secret set ASTRUM_OWNLATE_TOKEN --app dependabot`), or the `web UI` and `container image` jobs fail on
+  its pull requests and nothing merges. `rust` and a new major of `node` in the Dockerfile are ignored: the
+  toolchain is pinned by `rust-toolchain.toml` and the web build targets Node 22.
 - Never ask for, print or store passwords, tokens or keys. Clients under test must not reach public hosts
   with credentials (cut them off from the internet).
 - Licence attribution lives only in LICENSE/NOTICE, never in file headers. Never copy code from other

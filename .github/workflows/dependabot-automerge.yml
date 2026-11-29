@@ -1,0 +1,71 @@
+name: Dependabot automerge
+
+on:
+  workflow_run:
+    workflows: [Server, i18n, Docs]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: dependabot-automerge-${{ github.event.workflow_run.head_sha }}
+
+jobs:
+  merge:
+    name: merge when green
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      startsWith(github.event.workflow_run.head_branch, 'dependabot/') &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      toJSON(github.event.workflow_run.pull_requests) != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BASE: ${{ github.event.repository.default_branch }}
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+      PR: ${{ github.event.workflow_run.pull_requests[0].number }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: Merge the pull request
+        run: |
+          set -euo pipefail
+
+          pull="$(gh api "repos/$GH_REPO/pulls/$PR")"
+          if ! jq -e --arg sha "$SHA" --arg base "$BASE" '
+            .state == "open" and .draft == false and .user.login == "dependabot[bot]"
+            and .base.ref == $base and .head.sha == $sha' <<<"$pull" >/dev/null; then
+            echo "#$PR is not an open, current Dependabot pull request into $BASE, nothing to do"
+            exit 0
+          fi
+
+          runs="$(gh api --paginate "repos/$GH_REPO/commits/$SHA/check-runs?per_page=100" \
+            --jq '.check_runs[] | {name, status, conclusion}' | jq -s '.')"
+          total="$(jq 'length' <<<"$runs")"
+          waiting="$(jq '[.[] | select(.status != "completed")] | length' <<<"$runs")"
+          failed="$(jq '[.[] | select(.status == "completed" and (.conclusion | IN("success", "neutral", "skipped") | not))] | length' <<<"$runs")"
+          if [ "$total" -eq 0 ] || [ "$waiting" -gt 0 ] || [ "$failed" -gt 0 ]; then
+            echo "Checks on $SHA: $total in all, $waiting still running, $failed not green; not merging yet"
+            exit 0
+          fi
+
+          files="$(gh api --paginate "repos/$GH_REPO/pulls/$PR/files?per_page=100" --jq '.[].filename')"
+          title="$(jq -r '.title' <<<"$pull")"
+          if ! gh pr merge "$PR" --squash --match-head-commit "$SHA" --subject "$title (#$PR)" --body ""; then
+            echo "::warning::#$PR was not merged, Dependabot rebases it when it conflicts"
+            exit 0
+          fi
+          gh api -X DELETE "repos/$GH_REPO/git/refs/heads/$BRANCH" || true
+
+          if grep -Eq '^(Cargo\.(toml|lock)|rust-toolchain\.toml|crates/|web/|Dockerfile|\.dockerignore|LICENSE\.txt|NOTICE\.txt|\.github/workflows/server\.yml)' <<<"$files"; then
+            gh workflow run server.yml --ref "$BASE"
+          fi
+          if grep -Eq '^(docs/|\.github/workflows/docs\.yml)' <<<"$files"; then
+            gh workflow run docs.yml --ref "$BASE"
+          fi
