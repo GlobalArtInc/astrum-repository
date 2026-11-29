@@ -1,6 +1,7 @@
 mod archive;
 pub mod import;
 mod paths;
+mod remote;
 mod transfer;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -25,7 +26,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use futures_util::{StreamExt, TryStreamExt};
 use sea_orm::sea_query::{Expr, Func};
-use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
+use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
 use serde_json::{Map, Value, json};
 
 use paths::{Package, Route};
@@ -186,22 +187,14 @@ fn link(url: &str, rel: &str) -> String {
 
 fn linkable(url: &str) -> bool {
     !url.trim().is_empty()
-        && !url
-            .chars()
-            .any(|c| matches!(c, '<' | '>' | ',' | ';' | '"') || c.is_whitespace())
+        && !url.chars().any(|c| {
+            matches!(c, '<' | '>' | ',' | ';' | '"') || c.is_whitespace() || c.is_control()
+        })
 }
 
-fn location_links(releases: &[Component]) -> Vec<String> {
-    let mut versions: Vec<String> = releases.iter().map(|found| found.version.clone()).collect();
-    sort_descending(&mut versions);
-    let latest = versions
-        .first()
-        .and_then(|version| releases.iter().find(|found| &found.version == version));
-    let Some(latest) = latest else {
-        return Vec::new();
-    };
+fn locations_of(swift: &Value) -> Vec<String> {
     let mut links = Vec::new();
-    for url in attributes(latest)["repositoryURLs"]
+    for url in swift["repositoryURLs"]
         .as_array()
         .into_iter()
         .flatten()
@@ -215,6 +208,53 @@ fn location_links(releases: &[Component]) -> Vec<String> {
         links.push(link(url, rel));
     }
     links
+}
+
+fn location_links(releases: &[Component]) -> Vec<String> {
+    let mut versions: Vec<String> = releases.iter().map(|found| found.version.clone()).collect();
+    sort_descending(&mut versions);
+    versions
+        .first()
+        .and_then(|version| releases.iter().find(|found| &found.version == version))
+        .map(|latest| locations_of(attributes(latest)))
+        .unwrap_or_default()
+}
+
+async fn remote_locations(ctx: &Ctx, package: &Package, versions: &[String]) -> Vec<String> {
+    let Some(latest) = versions.first() else {
+        return Vec::new();
+    };
+    match remote::release(ctx, &package.at(latest)).await {
+        Ok(found) => found.as_ref().map(locations_of).unwrap_or_default(),
+        Err(error) => {
+            tracing::info!(
+                repository = ctx.name(),
+                %error,
+                "the latest release is not available from the remote; its locations are left out"
+            );
+            Vec::new()
+        }
+    }
+}
+
+fn proxied<T>(
+    ctx: &Ctx,
+    member: &Ctx,
+    found: Result<Option<T>, ContentError>,
+) -> Result<Option<T>, Problem> {
+    match found {
+        Ok(found) => Ok(found),
+        Err(error) if ctx.kind() == RepositoryType::Group => {
+            tracing::info!(
+                group = ctx.name(),
+                member = member.name(),
+                %error,
+                "a group member failed; trying the next"
+            );
+            Ok(None)
+        }
+        Err(error) => Err(error.into()),
+    }
 }
 
 fn sort_descending(versions: &mut [String]) {
@@ -314,8 +354,7 @@ fn canonical(package: &Package, releases: &[Component]) -> Package {
     }
 }
 
-fn release_document(package: &Package, component: &Component) -> Value {
-    let swift = attributes(component);
+fn release_document(package: &Package, swift: &Value) -> Value {
     let mut archive = json!({"name": "source-archive", "type": "application/zip"});
     if let Some(checksum) = swift["checksum"].as_str() {
         archive["checksum"] = Value::String(checksum.to_owned());
@@ -325,7 +364,7 @@ fn release_document(package: &Package, component: &Component) -> Value {
     }
     let mut document = json!({
         "id": package.identifier(),
-        "version": component.version,
+        "version": package.version.clone().unwrap_or_default(),
         "resources": [archive],
         "metadata": if swift["metadata"].is_object() { swift["metadata"].clone() } else { json!({}) },
     });
@@ -373,6 +412,21 @@ fn digest(sha256: &str) -> Option<String> {
         .map(|bytes| format!("sha-256={}", STANDARD.encode(bytes)))
 }
 
+fn missing_release(package: &Package) -> Problem {
+    Problem::not_found(format!(
+        "release {} of {} not found",
+        package.version.clone().unwrap_or_default(),
+        package.identifier()
+    ))
+}
+
+fn missing_archive(package: &Package) -> Problem {
+    Problem::not_found(format!(
+        "source archive of {} not found",
+        package.identifier()
+    ))
+}
+
 async fn find_release(
     ctx: &Ctx,
     package: &Package,
@@ -384,23 +438,128 @@ async fn find_release(
     let found = releases
         .into_iter()
         .find(|found| found.version == version)
-        .ok_or_else(|| {
-            Problem::not_found(format!(
-                "release {version} of {} not found",
-                package.identifier()
-            ))
-        })?;
+        .ok_or_else(|| missing_release(package))?;
     Ok((canonical, found, versions))
 }
 
+async fn first_component(ctx: &Ctx, package: &Package) -> Result<Option<Component>, ContentError> {
+    Ok(component::Entity::find()
+        .filter(component::Column::Repository.eq(ctx.name()))
+        .filter(component::Column::Format.eq(ID))
+        .filter(
+            Expr::expr(Func::lower(Expr::col(component::Column::Namespace)))
+                .eq(package.scope.to_lowercase()),
+        )
+        .filter(
+            Expr::expr(Func::lower(Expr::col(component::Column::Name)))
+                .eq(package.name.to_lowercase()),
+        )
+        .order_by_asc(component::Column::Id)
+        .one(ctx.db())
+        .await?)
+}
+
+async fn held_by_hosted(leaves: &[Ctx], package: &Package) -> Result<bool, ContentError> {
+    for leaf in leaves
+        .iter()
+        .filter(|leaf| leaf.kind() == RepositoryType::Hosted)
+    {
+        if first_component(leaf, package).await?.is_some() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+async fn members(ctx: &Ctx, package: &Package) -> Result<Vec<Ctx>, ContentError> {
+    let mut members: Vec<Ctx> = group::members(ctx)
+        .await?
+        .into_iter()
+        .map(|member| ctx.member(member))
+        .collect();
+    if held_by_hosted(&members, package).await? {
+        members.retain(|member| member.kind() == RepositoryType::Hosted);
+    }
+    Ok(members)
+}
+
+async fn spelled(ctx: &Ctx, package: &Package) -> Result<Package, ContentError> {
+    Ok(match first_component(ctx, package).await? {
+        Some(found) => Package {
+            scope: found.namespace,
+            name: found.name,
+            version: package.version.clone(),
+        },
+        None => package.clone(),
+    })
+}
+
+async fn proxied_release(ctx: &Ctx, package: &Package) -> Result<Value, Problem> {
+    remote::release(ctx, package)
+        .await?
+        .ok_or_else(|| missing_release(package))
+}
+
+struct Release {
+    package: Package,
+    swift: Value,
+    versions: Vec<String>,
+}
+
+async fn leaf_release(ctx: &Ctx, package: &Package) -> Result<Release, Problem> {
+    if ctx.kind() != RepositoryType::Proxy {
+        let (canonical, found, versions) = find_release(ctx, package).await?;
+        return Ok(Release {
+            package: canonical,
+            swift: attributes(&found).clone(),
+            versions,
+        });
+    }
+    let package = &spelled(ctx, package).await?;
+    let swift = proxied_release(ctx, package).await?;
+    let versions = match remote::versions(ctx, package).await {
+        Ok(found) => found.unwrap_or_default(),
+        Err(error) => {
+            tracing::info!(
+                repository = ctx.name(),
+                %error,
+                "the release list is not available from the remote; the release is served without its neighbours"
+            );
+            Vec::new()
+        }
+    };
+    Ok(Release {
+        package: package.clone(),
+        swift,
+        versions,
+    })
+}
+
+async fn manifest_asset(
+    ctx: &Ctx,
+    package: &Package,
+    proxied: Option<&Value>,
+    file: &str,
+    alternates: &BTreeMap<String, String>,
+) -> Result<Option<Asset>, Problem> {
+    Ok(match proxied {
+        Some(swift) => remote::manifest(ctx, package, swift, file, alternates).await?,
+        None => store::find(ctx.db(), ctx.name(), &package.manifest_path(file)).await?,
+    })
+}
+
 impl Swift {
-    async fn member_first<T, F, Fut>(&self, ctx: &Ctx, visit: F) -> Result<Option<T>, Problem>
+    async fn member_first<T, F, Fut>(
+        &self,
+        ctx: &Ctx,
+        package: &Package,
+        visit: F,
+    ) -> Result<Option<T>, Problem>
     where
         F: Fn(Ctx) -> Fut,
         Fut: std::future::Future<Output = Result<T, Problem>>,
     {
-        for member in group::members(ctx).await? {
-            let member = ctx.member(member);
+        for member in members(ctx, package).await? {
             match visit(member).await {
                 Ok(found) => return Ok(Some(found)),
                 Err(problem) if problem.status == StatusCode::NOT_FOUND => {}
@@ -417,29 +576,39 @@ impl Swift {
     }
 
     async fn releases(&self, ctx: &Ctx, request: &ContentRequest, package: &Package) -> Answer {
-        let mut merged: BTreeMap<String, ()> = BTreeMap::new();
+        let mut merged: BTreeSet<String> = BTreeSet::new();
         let mut canonical_package = None;
         let mut locations = Vec::new();
         let leaves = match ctx.kind() {
-            RepositoryType::Group => group::members(ctx)
-                .await?
-                .into_iter()
-                .map(|member| ctx.member(member))
-                .collect(),
+            RepositoryType::Group => members(ctx, package).await?,
             _ => vec![ctx.clone()],
         };
         for leaf in leaves {
-            let releases = releases_of(&leaf, package).await?;
-            if releases.is_empty() {
+            let (leaf_package, versions, hosted) = match leaf.kind() {
+                RepositoryType::Proxy => {
+                    let spelled = spelled(&leaf, package).await?;
+                    match proxied(ctx, &leaf, remote::versions(&leaf, &spelled).await)? {
+                        Some(versions) => (spelled, versions, None),
+                        None => continue,
+                    }
+                }
+                _ => {
+                    let releases = releases_of(&leaf, package).await?;
+                    let versions = releases.iter().map(|found| found.version.clone()).collect();
+                    (canonical(package, &releases), versions, Some(releases))
+                }
+            };
+            if versions.is_empty() {
                 continue;
             }
             if canonical_package.is_none() {
-                canonical_package = Some(canonical(package, &releases));
-                locations = location_links(&releases);
+                locations = match hosted {
+                    Some(releases) => location_links(&releases),
+                    None => remote_locations(&leaf, &leaf_package, &versions).await,
+                };
+                canonical_package = Some(leaf_package);
             }
-            for found in releases {
-                merged.insert(found.version, ());
-            }
+            merged.extend(versions);
         }
         let Some(canonical) = canonical_package else {
             return Err(Problem::not_found(format!(
@@ -448,7 +617,7 @@ impl Swift {
             )));
         };
         let base = base(ctx);
-        let mut versions: Vec<String> = merged.into_keys().collect();
+        let mut versions: Vec<String> = merged.into_iter().collect();
         sort_descending(&mut versions);
         let mut releases = Map::new();
         for version in &versions {
@@ -477,61 +646,52 @@ impl Swift {
     }
 
     async fn release(&self, ctx: &Ctx, request: &ContentRequest, package: &Package) -> Answer {
-        let (canonical, found, versions) = match ctx.kind() {
+        let found = match ctx.kind() {
             RepositoryType::Group => self
-                .member_first(
-                    ctx,
-                    |member| async move { find_release(&member, package).await },
-                )
+                .member_first(ctx, package, |member| async move {
+                    leaf_release(&member, package).await
+                })
                 .await?
-                .ok_or_else(|| {
-                    Problem::not_found(format!(
-                        "release {} of {} not found",
-                        package.version.clone().unwrap_or_default(),
-                        package.identifier()
-                    ))
-                })?,
-            _ => find_release(ctx, package).await?,
+                .ok_or_else(|| missing_release(package))?,
+            _ => leaf_release(ctx, package).await?,
         };
-        let document = release_document(&canonical, &found);
-        let links = release_links(&base(ctx), &canonical, &versions);
+        let document = release_document(&found.package, &found.swift);
+        let links = release_links(&base(ctx), &found.package, &found.versions);
         Ok(json_answer(request, StatusCode::OK, &document, &links))
     }
 
     async fn leaf_archive(
         ctx: &Ctx,
         package: &Package,
-    ) -> Result<(Package, Component, Asset), Problem> {
+    ) -> Result<(Package, Value, Asset), Problem> {
+        if ctx.kind() == RepositoryType::Proxy {
+            let package = &spelled(ctx, package).await?;
+            let swift = proxied_release(ctx, package).await?;
+            let asset = remote::source_archive(ctx, package, &swift)
+                .await?
+                .ok_or_else(|| missing_archive(package))?;
+            return Ok((package.clone(), swift, asset));
+        }
         let (canonical, found, _) = find_release(ctx, package).await?;
         let asset = store::find(ctx.db(), ctx.name(), &canonical.archive_path())
             .await?
-            .ok_or_else(|| {
-                Problem::not_found(format!(
-                    "source archive of {} not found",
-                    canonical.identifier()
-                ))
-            })?;
-        Ok((canonical, found, asset))
+            .ok_or_else(|| missing_archive(&canonical))?;
+        Ok((canonical, attributes(&found).clone(), asset))
     }
 
     async fn archive(&self, ctx: &Ctx, request: &ContentRequest, package: &Package) -> Answer {
-        let (canonical, found, asset, owner) = match ctx.kind() {
+        let (canonical, swift, asset, owner) = match ctx.kind() {
             RepositoryType::Group => self
-                .member_first(ctx, |member| async move {
+                .member_first(ctx, package, |member| async move {
                     Self::leaf_archive(&member, package)
                         .await
-                        .map(|(canonical, found, asset)| (canonical, found, asset, member))
+                        .map(|(canonical, swift, asset)| (canonical, swift, asset, member))
                 })
                 .await?
-                .ok_or_else(|| {
-                    Problem::not_found(format!(
-                        "source archive of {} not found",
-                        package.identifier()
-                    ))
-                })?,
+                .ok_or_else(|| missing_archive(package))?,
             _ => {
-                let (canonical, found, asset) = Self::leaf_archive(ctx, package).await?;
-                (canonical, found, asset, ctx.clone())
+                let (canonical, swift, asset) = Self::leaf_archive(ctx, package).await?;
+                (canonical, swift, asset, ctx.clone())
             }
         };
         let file = format!(
@@ -548,13 +708,16 @@ impl Swift {
         )
         .await?;
         let headers = response.headers_mut();
-        let swift = attributes(&found);
         let mut extra: Vec<(&str, String)> = vec![
             ("content-disposition", file),
             ("cache-control", "public, immutable".to_owned()),
             ("content-version", API_VERSION.to_owned()),
         ];
-        if let Some(digest) = swift["checksum"].as_str().and_then(digest) {
+        let checksum = match owner.kind() {
+            RepositoryType::Proxy => Some(asset.sha256.as_str()),
+            _ => swift["checksum"].as_str(),
+        };
+        if let Some(digest) = checksum.and_then(digest) {
             extra.push(("digest", digest));
         }
         if let (Some(format), Some(signature)) = (
@@ -578,11 +741,20 @@ impl Swift {
         file: &str,
         swift_version: Option<&str>,
     ) -> Result<Result<(Package, Asset, BTreeMap<String, String>), String>, Problem> {
-        let (canonical, _, _) = find_release(ctx, package).await?;
-        let unqualified = store::find(
-            ctx.db(),
-            ctx.name(),
-            &canonical.manifest_path(archive::MANIFEST),
+        let (canonical, proxied) = match ctx.kind() {
+            RepositoryType::Proxy => {
+                let spelled = spelled(ctx, package).await?;
+                let swift = proxied_release(ctx, &spelled).await?;
+                (spelled, Some(swift))
+            }
+            _ => (find_release(ctx, package).await?.0, None),
+        };
+        let unqualified = manifest_asset(
+            ctx,
+            &canonical,
+            proxied.as_ref(),
+            archive::MANIFEST,
+            &BTreeMap::new(),
         )
         .await?
         .ok_or_else(|| {
@@ -613,7 +785,7 @@ impl Swift {
         }
         let asset = match wanted == archive::MANIFEST {
             true => unqualified,
-            false => store::find(ctx.db(), ctx.name(), &canonical.manifest_path(&wanted))
+            false => manifest_asset(ctx, &canonical, proxied.as_ref(), &wanted, &alternates)
                 .await?
                 .ok_or_else(|| {
                     Problem::not_found(format!(
@@ -640,7 +812,7 @@ impl Swift {
         });
         let found = match ctx.kind() {
             RepositoryType::Group => self
-                .member_first(ctx, |member| {
+                .member_first(ctx, package, |member| {
                     let swift_version = swift_version.clone();
                     async move {
                         Self::leaf_manifest(&member, package, file, swift_version.as_deref())
@@ -743,7 +915,14 @@ impl Swift {
             _ => vec![ctx.clone()],
         };
         let mut found = BTreeSet::new();
-        for leaf in leaves {
+        let mut from_proxies = BTreeSet::new();
+        for leaf in &leaves {
+            if leaf.kind() == RepositoryType::Proxy {
+                if let Some(listed) = proxied(ctx, leaf, remote::identifiers(leaf, &url).await)? {
+                    from_proxies.extend(listed);
+                }
+                continue;
+            }
             let components = component::Entity::find()
                 .filter(component::Column::Repository.eq(leaf.name()))
                 .filter(component::Column::Format.eq(ID))
@@ -762,6 +941,17 @@ impl Swift {
                 if matches {
                     found.insert(format!("{}.{}", component.namespace, component.name));
                 }
+            }
+        }
+        for identifier in from_proxies {
+            let Some(package) = identifier
+                .split_once('.')
+                .and_then(|(scope, name)| Package::new(scope, name, None))
+            else {
+                continue;
+            };
+            if !held_by_hosted(&leaves, &package).await? {
+                found.insert(identifier);
             }
         }
         if found.is_empty() {
@@ -1232,11 +1422,6 @@ impl Format for Swift {
     }
 
     async fn handle(&self, ctx: Ctx, request: ContentRequest) -> Result<Response, ContentError> {
-        if ctx.kind() == RepositoryType::Proxy {
-            return Err(ContentError::Unavailable(
-                "Swift proxy repositories are not served by this server yet".to_owned(),
-            ));
-        }
         match self.answer(&ctx, request).await {
             Ok(response) => Ok(response),
             Err(problem) if problem.status == StatusCode::UNAUTHORIZED => {
@@ -1247,14 +1432,30 @@ impl Format for Swift {
     }
 
     async fn get(&self, ctx: &Ctx, path: &str) -> Result<Option<Asset>, ContentError> {
-        match ctx.kind() {
-            RepositoryType::Group => Ok(group::first(ctx, |member| async move {
-                store::find(member.db(), member.name(), path).await
-            })
-            .await?
-            .map(|(_, asset)| asset)),
-            _ => store::find(ctx.db(), ctx.name(), path).await,
+        if ctx.kind() != RepositoryType::Group {
+            return store::find(ctx.db(), ctx.name(), path).await;
         }
+        let package = match paths::route(path) {
+            Route::Releases(package)
+            | Route::Release(package)
+            | Route::Archive(package)
+            | Route::Manifest(package, _) => Some(package),
+            _ => None,
+        };
+        let leaves = match package {
+            Some(package) => members(ctx, &package).await?,
+            None => group::members(ctx)
+                .await?
+                .into_iter()
+                .map(|member| ctx.member(member))
+                .collect(),
+        };
+        for leaf in leaves {
+            if let Some(found) = store::find(leaf.db(), leaf.name(), path).await? {
+                return Ok(Some(found));
+            }
+        }
+        Ok(None)
     }
 
     fn search_keys(&self) -> &'static [SearchKey] {

@@ -61,7 +61,7 @@ fn zip(files: &[(&str, &str)]) -> Vec<u8> {
     out
 }
 
-fn source(version: &str) -> Vec<u8> {
+pub(crate) fn source(version: &str) -> Vec<u8> {
     zip(&[
         (
             "LinkedList/Package.swift",
@@ -98,7 +98,12 @@ async fn ready() -> Fixture {
     fixture
 }
 
-async fn publish(fixture: &Fixture, repository: &str, version: &str, archive: &[u8]) -> Reply {
+pub(crate) async fn publish(
+    fixture: &Fixture,
+    repository: &str,
+    version: &str,
+    archive: &[u8],
+) -> Reply {
     let metadata = json!({
         "description": "One linked list",
         "repositoryURLs": ["https://github.com/mona/LinkedList.git"],

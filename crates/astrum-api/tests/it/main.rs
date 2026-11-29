@@ -152,6 +152,7 @@ mod sso_tokens;
 mod sso_tokens_routes;
 mod status;
 mod swift;
+mod swift_proxy;
 mod tasks;
 mod terraform;
 mod token_usage;
