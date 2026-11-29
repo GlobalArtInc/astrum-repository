@@ -1,0 +1,59 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Verify versions match the tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          cargo_version="$(awk '/^\[workspace\.package\]/ {in_section=1; next} /^\[/ {in_section=0} in_section && /^version[[:space:]]*=/ {gsub(/^[^"]*"|".*$/, ""); print; exit}' Cargo.toml)"
+          web_version="$(node -p "require('./web/package.json').version")"
+          status=0
+          if [ "$cargo_version" != "$version" ]; then
+            echo "::error file=Cargo.toml::Cargo.toml version '${cargo_version}' does not match tag '${TAG}'"
+            status=1
+          fi
+          if [ "$web_version" != "$version" ]; then
+            echo "::error file=web/package.json::web/package.json version '${web_version}' does not match tag '${TAG}'"
+            status=1
+          fi
+          exit "$status"
+
+      - name: Find previous tag
+        id: previous
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          previous="$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' --exclude '*-*' "${TAG}^" 2>/dev/null || true)"
+          echo "tag=${previous}" >> "$GITHUB_OUTPUT"
+
+      - name: Generate release notes
+        env:
+          TAG: ${{ github.ref_name }}
+          PREVIOUS_TAG: ${{ steps.previous.outputs.tag }}
+        run: bash .github/scripts/release-notes.sh "$TAG" "$PREVIOUS_TAG" > notes.md
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --notes-file notes.md
+          else
+            gh release create "$TAG" --verify-tag --title "$TAG" --notes-file notes.md
+          fi
