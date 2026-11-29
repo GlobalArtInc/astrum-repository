@@ -2035,7 +2035,7 @@ async fn followers_of_one_scan_take_no_slot_so_another_component_still_gets_one(
         get(&fixture, &y).await
     };
     let observer = async {
-        tokio::time::sleep(Duration::from_millis(400)).await;
+        waiting_settles_at(&fixture, 2).await;
         let waiting = waiting_for_advisory_locks(&fixture).await;
         let open = gate.flights_open();
         held.release().await;
