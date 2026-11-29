@@ -216,8 +216,9 @@ repository is public: never commit secrets.
   (compares a reference server with this one).
 - CI: `.github/workflows/server.yml` (parallel jobs: fmt and clippy; the tests under `cargo nextest` against
   PostgreSQL 16; the web checks; the image, built with cargo-chef and a GitHub Actions layer cache that only
-  `main` and `v*` tags write, started against PostgreSQL, checked and published), `docs.yml` (builds the site, publishes it
-  to GitHub Pages from `main`) and `i18n.yml`, on `ubuntu-latest`.
+  `main` and `v*` tags write, started against PostgreSQL, checked and published; on a pull request it is built with
+  the `ci` cargo profile, without LTO, and on `main` and `v*` tags with the full `release` profile), `docs.yml`
+  (builds the site, publishes it to GitHub Pages from `main`) and `i18n.yml`, on `ubuntu-latest`.
 
 ## Build and test
 - Rust, from the root: `cargo fmt --all --check`,

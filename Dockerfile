@@ -37,9 +37,11 @@ RUN cargo chef prepare --recipe-path recipe.json
 
 FROM chef AS build
 
+ARG CARGO_PROFILE=release
+
 COPY --from=planner /src/recipe.json recipe.json
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
-    cargo chef cook --release --locked --recipe-path recipe.json --bin astrum --bin astrum-blob-agent
+    cargo chef cook --profile "${CARGO_PROFILE}" --locked --recipe-path recipe.json --bin astrum --bin astrum-blob-agent
 
 ARG GIT_REVISION=""
 
@@ -47,9 +49,9 @@ COPY Cargo.toml Cargo.lock ./
 COPY crates crates
 
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
-    ASTRUM_GIT_REVISION="${GIT_REVISION}" cargo build --release --locked --bin astrum --bin astrum-blob-agent \
- && install -D -m 0755 target/release/astrum /out/astrum \
- && install -D -m 0755 target/release/astrum-blob-agent /out/astrum-blob-agent
+    ASTRUM_GIT_REVISION="${GIT_REVISION}" cargo build --profile "${CARGO_PROFILE}" --locked --bin astrum --bin astrum-blob-agent \
+ && install -D -m 0755 target/${CARGO_PROFILE}/astrum /out/astrum \
+ && install -D -m 0755 target/${CARGO_PROFILE}/astrum-blob-agent /out/astrum-blob-agent
 
 FROM debian:trixie-slim
 
