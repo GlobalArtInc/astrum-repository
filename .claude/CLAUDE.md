@@ -214,10 +214,11 @@ repository is public: never commit secrets.
   site. Tools: `tools/i18n` (Ownlate tooling),
   `tools/repository-copy` (moving data from another server, and the copy back of a rollback), `tools/side-by-side`
   (compares a reference server with this one).
-- CI: `.github/workflows/server.yml` (parallel jobs: fmt and clippy; the tests under `cargo nextest` against
-  PostgreSQL 16; the web checks; the image, built with cargo-chef and a GitHub Actions layer cache that only
-  `main` and `v*` tags write, started against PostgreSQL, checked and published), `docs.yml` (builds the site, publishes it
-  to GitHub Pages from `main`) and `i18n.yml`, on `ubuntu-latest`.
+- CI: `.github/workflows/server.yml` (parallel jobs: fmt and clippy; the tests, built once into a
+  `cargo nextest` archive and run in four shards against PostgreSQL 16; the web checks; the image, built
+  with cargo-chef and a GitHub Actions layer cache that only `main` and `v*` tags write, started against
+  PostgreSQL, checked and published), `docs.yml` (builds the site, publishes it to GitHub Pages from `main`)
+  and `i18n.yml`, on `ubuntu-latest`.
 
 ## Build and test
 - Rust, from the root: `cargo fmt --all --check`,

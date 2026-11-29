@@ -62,10 +62,48 @@ jobs:
       - name: Lint
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
-  test:
-    name: test
+  build-tests:
+    name: build tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Install the toolchain from rust-toolchain.toml
+        run: |
+          rustup toolchain install
+          rustc --version
+          cargo --version
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: tests
+          cache-on-failure: true
+
+      - uses: taiki-e/install-action@v2.90.11
+        with:
+          tool: nextest
+
+      - name: Archive the tests
+        run: cargo nextest archive --workspace --locked --archive-file "$RUNNER_TEMP/tests.tar.zst"
+
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: tests
+          path: ${{ runner.temp }}/tests.tar.zst
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+
+  test:
+    name: test (${{ matrix.shard }}/4)
+    needs: build-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
 
     services:
       postgres:
@@ -92,16 +130,17 @@ jobs:
           rustc --version
           cargo --version
 
-      - uses: Swatinem/rust-cache@v2
-        with:
-          cache-on-failure: true
-
       - uses: taiki-e/install-action@v2.90.11
         with:
           tool: nextest
 
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: tests
+          path: ${{ runner.temp }}
+
       - name: Test
-        run: cargo nextest run --workspace --locked --no-fail-fast
+        run: cargo nextest run --archive-file "$RUNNER_TEMP/tests.tar.zst" --workspace-remap . --partition count:${{ matrix.shard }}/4 --no-fail-fast
 
   web:
     name: web UI
