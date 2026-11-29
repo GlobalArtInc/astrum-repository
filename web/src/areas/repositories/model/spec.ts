@@ -32,6 +32,7 @@ export const sections = {
   immutableTags: (spec: Spec) => spec.format === 'docker' && spec.type === 'hosted',
   proxy: (spec: Spec) => spec.type === 'proxy',
   group: (spec: Spec) => spec.type === 'group',
+  routingRule: (spec: Spec) => spec.type === 'proxy' || spec.type === 'group',
   quota: (spec: Spec) => spec.type !== 'group',
   policy: (spec: Spec) => spec.type !== 'group',
   writableMember: (spec: Spec) => spec.type === 'group' && WRITABLE_MEMBER.has(spec.format),
