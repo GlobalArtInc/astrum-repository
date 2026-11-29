@@ -215,10 +215,13 @@ repository is public: never commit secrets.
   `tools/repository-copy` (moving data from another server, and the copy back of a rollback), `tools/side-by-side`
   (compares a reference server with this one).
 - CI: `.github/workflows/server.yml` (parallel jobs: fmt and clippy; the tests under `cargo nextest` against
-  PostgreSQL 16; the web checks; the image, built with cargo-chef and a GitHub Actions layer cache that only
-  `main` and `v*` tags write, started against PostgreSQL, checked and published; on a pull request it is built with
-  the `ci` cargo profile, without LTO, and on `main` and `v*` tags with the full `release` profile), `docs.yml`
-  (builds the site, publishes it to GitHub Pages from `main`) and `i18n.yml`, on `ubuntu-latest`.
+  PostgreSQL 16, split into six shards (`--partition count:N/6`), each building on the shared rust-cache that only
+  shard 1 writes on `main`; the web checks; the image, built with cargo-chef and a GitHub Actions layer cache that
+  only `main` and `v*` tags write, started against PostgreSQL, checked and published; on a pull request it is
+  built with the `ci` cargo profile, without LTO, and on `main` and `v*` tags with the full `release` profile; on
+  `main` a parallel `image-cache` job builds the `ci` profile into its own `server-image-ci` cache scope, which
+  pull requests read), `docs.yml` (builds the site, publishes it to GitHub Pages from `main`) and `i18n.yml`, on
+  `ubuntu-latest`.
 
 ## Build and test
 - Rust, from the root: `cargo fmt --all --check`,
