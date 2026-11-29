@@ -177,8 +177,9 @@ repository is public: never commit secrets.
 - Releases (owner, 2026-10-22: versions start at 3.0.1): a pull request sets the version in `Cargo.toml`
   (`[workspace.package]`, then `cargo update --workspace --offline` for `Cargo.lock`) and `web/package.json`;
   after its squash merge, tag the merge commit `vX.Y.Z` as Roman (annotated) and push the tag. The `Server`
-  workflow then publishes `globalartltd/astrum-repository:X.Y.Z` and `latest`; create the GitHub release with
-  notes for the changes since the previous tag, and deploy production with `astrum_next_version: "X.Y.Z"`.
+  workflow then publishes `globalartltd/astrum-repository:X.Y.Z` and `latest`, and the `release` workflow checks
+  that `Cargo.toml` and `web/package.json` carry the version and creates the GitHub release with notes built from
+  the commit titles; deploy production with `astrum_next_version: "X.Y.Z"`.
   Main keeps the released version until the next release pull request raises it.
 - Dependabot (`.github/dependabot.yml`, weekly) opens the dependency pull requests; `dependabot-automerge.yml`
   squash-merges one once every check on its head commit is green, deletes its branch and dispatches `Server`
@@ -220,8 +221,12 @@ repository is public: never commit secrets.
   only `main` and `v*` tags write, started against PostgreSQL, checked and published; on a pull request it is
   built with the `ci` cargo profile, without LTO, and on `main` and `v*` tags with the full `release` profile; on
   `main` a parallel `image-cache` job builds the `ci` profile into its own `server-image-ci` cache scope, which
-  pull requests read), `docs.yml` (builds the site, publishes it to GitHub Pages from `main`) and `i18n.yml`, on
-  `ubuntu-latest`.
+  pull requests read; what `main` and the `v*` tags publish is signed with cosign keyless and carries an SPDX SBOM
+  and a provenance attestation, checked as `docs/install/container.md` says), `docs.yml` (builds the site,
+  publishes it to GitHub Pages from `main`), `i18n.yml`, `codeql.yml` (CodeQL on `main`, weekly and on demand),
+  `e2e.yml` (the Playwright specs against a built server on `main`, nightly and on demand), `release.yml` (on a
+  `v*` tag: checks the versions and creates the GitHub release) and `dependabot-automerge.yml`, on `ubuntu-latest`.
+  CodeQL and e2e do not run on pull requests, so the checks that the Dependabot merge waits for stay quick.
 
 ## Build and test
 - Rust, from the root: `cargo fmt --all --check`,
