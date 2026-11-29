@@ -14,6 +14,9 @@ The image is built for `linux/amd64` only; on an ARM machine, such as a Mac with
 `--platform linux/amd64` to `podman run` and `docker run`, or `platform: linux/amd64` to the service in
 Compose, and it runs through emulation.
 
+The workflow that publishes the image signs it and attaches a software bill of materials and a build
+provenance attestation, see [Verify the image](#verify-the-image).
+
 The image runs the server as uid/gid 200, listens on port 8081 and keeps all state under
 `/astrum-data`. Mount a volume there; without it every restart starts from scratch. The server needs a
 PostgreSQL database, see [PostgreSQL](../configure/postgresql.md).
@@ -194,6 +197,39 @@ url = "postgres://astrum:change-me@postgres:5432/astrum"
 ```
 
 Compose secrets are mounted read-only and readable by every user in the container, uid 200 included.
+
+## Verify the image
+
+The `Server` workflow of
+[GlobalArtInc/astrum-repository](https://github.com/GlobalArtInc/astrum-repository) signs every image it
+publishes with cosign in keyless mode: there is no long-lived key, the signing certificate is issued by
+Sigstore for the identity GitHub Actions proves with its OIDC token, and the signature is recorded in the
+public transparency log. The signature, the SBOM (SPDX) and the provenance belong to the image digest, not to
+a tag, so every tag of one build verifies the same way. Images published before signing was added carry
+none of them. The commands below need cosign 3 or later and the GitHub CLI.
+
+Check the signature:
+
+```shell
+cosign verify globalartltd/astrum-repository:<tag> \
+  --certificate-identity-regexp '^https://github.com/GlobalArtInc/astrum-repository/\.github/workflows/server\.yml@refs/(heads/main|tags/v.+)$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+Check the SBOM attestation:
+
+```shell
+cosign verify-attestation globalartltd/astrum-repository:<tag> --type spdxjson \
+  --certificate-identity-regexp '^https://github.com/GlobalArtInc/astrum-repository/\.github/workflows/server\.yml@refs/(heads/main|tags/v.+)$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+Check the build provenance attestation, which records the commit and the workflow run that built the image:
+
+```shell
+gh attestation verify oci://index.docker.io/globalartltd/astrum-repository:<tag> \
+  --repo GlobalArtInc/astrum-repository
+```
 
 ## Building the image yourself
 
