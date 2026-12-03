@@ -8,7 +8,7 @@ use astrum_db::Database;
 use astrum_security::SecretBox;
 use axum::http::{Request, Uri};
 use tokio::net::TcpListener;
-use tower_http::trace::TraceLayer;
+use tower_http::trace::{DefaultOnFailure, TraceLayer};
 use tracing::{Level, Span};
 
 use crate::config::Config;
@@ -44,6 +44,7 @@ impl Server {
         state
             .set_trusted_proxies(config.trusted_proxies.clone())
             .map_err(|_| anyhow::anyhow!("the trusted proxies were set twice"))?;
+        state.set_demo(config.demo);
         state.security().ldap().set_cache_ttl(config.ldap_cache_ttl);
         state.security().set_external_tokens(config.external_tokens);
         crate::formats::register(state.content());
@@ -98,37 +99,33 @@ impl Server {
         self,
         shutdown: impl Future<Output = ()> + Send + 'static,
     ) -> anyhow::Result<()> {
+        let demo = self.state.demo();
+        if demo {
+            tracing::info!(
+                "demo mode is on: every request that is not GET, HEAD or OPTIONS is refused, and the task scheduler, notifications, replication and scanning are off"
+            );
+        }
         self.state.content().spawn_background();
-        let scheduler = self.state.tasks().spawn();
+        let scheduler = (!demo).then(|| self.state.tasks().spawn());
         let logging = spawn_logging_sync(self.state.clone());
-        let notifier = self.state.notifier().spawn();
+        let notifier = (!demo).then(|| self.state.notifier().spawn());
         let heartbeat = astrum_api::nodes::spawn(self.state.clone());
         let revisions =
             astrum_api::revisions::spawn(self.state.clone(), astrum_api::revisions::INTERVAL);
         let space = astrum_api::space::spawn(self.state.clone());
         let replication_stop = astrum_replication::dispatch::CancellationToken::new();
-        let replication = astrum_replication::dispatch::Dispatcher::with_counters(
-            self.state.content().clone(),
-            astrum_replication::dispatch::Settings::default(),
-            self.state.metrics().replication().clone(),
-        )
-        .spawn_until(replication_stop.clone());
-        let scan = astrum_scan::worker::spawn(
-            self.state.content().clone(),
-            astrum_scan::worker::Config::load(self.state.db().conn()).await,
-            self.state.scan_metrics().clone(),
-        );
-        let matchers = astrum_scan::matcher::spawn(
-            self.state.db().conn().clone(),
-            astrum_scan::matcher::Config::load(self.state.db().conn()).await,
-            self.state.matcher_metrics().clone(),
-        );
-        let verdicts = astrum_scan::verdict::spawn(
-            self.state.db().conn().clone(),
-            astrum_scan::verdict::Config::load(self.state.db().conn()).await,
-            self.state.policy_cache().clone(),
-            self.state.verdict_metrics().clone(),
-        );
+        let replication = (!demo).then(|| {
+            astrum_replication::dispatch::Dispatcher::with_counters(
+                self.state.content().clone(),
+                astrum_replication::dispatch::Settings::default(),
+                self.state.metrics().replication().clone(),
+            )
+            .spawn_until(replication_stop.clone())
+        });
+        let scanning = match demo {
+            true => None,
+            false => Some(spawn_scanning(&self.state).await),
+        };
         match crate::web::installed(&self.web_dir) {
             true => tracing::info!(dir = %self.web_dir.display(), "serving the user interface"),
             false => tracing::warn!(
@@ -138,8 +135,12 @@ impl Server {
         }
         let routes = astrum_api::routes_with(self.state.clone(), crate::formats::routes())
             .fallback_service(crate::web::router(self.web_dir.clone()));
-        let app = astrum_api::on_domains(self.state.clone(), routes)
-            .layer(TraceLayer::new_for_http().make_span_with(request_span));
+        let failure_level = if demo { Level::DEBUG } else { Level::ERROR };
+        let app = astrum_api::on_domains(self.state.clone(), routes).layer(
+            TraceLayer::new_for_http()
+                .make_span_with(request_span)
+                .on_failure(DefaultOnFailure::new().level(failure_level)),
+        );
         let connectors = crate::connectors::Connectors::new(
             self.state.clone(),
             app.clone(),
@@ -159,22 +160,29 @@ impl Server {
         connector_loop.abort();
         connectors.close().await;
         self.state.tasks().shutdown(TASK_SHUTDOWN).await;
-        scheduler.abort();
+        if let Some(scheduler) = &scheduler {
+            scheduler.abort();
+        }
         logging.abort();
-        self.state.notifier().stop();
-        let _ = notifier.await;
+        if let Some(notifier) = notifier {
+            self.state.notifier().stop();
+            let _ = notifier.await;
+        }
         heartbeat.abort();
         revisions.abort();
         space.abort();
-        if tokio::time::timeout(REPLICATION_SHUTDOWN, replication)
-            .await
-            .is_err()
+        if let Some(replication) = replication
+            && tokio::time::timeout(REPLICATION_SHUTDOWN, replication)
+                .await
+                .is_err()
         {
             tracing::warn!("the replication dispatcher did not stop in time");
         }
-        scan.abort();
-        matchers.abort();
-        verdicts.abort();
+        if let Some((scan, matchers, verdicts)) = &scanning {
+            scan.abort();
+            matchers.abort();
+            verdicts.abort();
+        }
         astrum_api::nodes::leave(&self.state).await;
         if let Err(error) = self.state.content().flush_downloads().await {
             tracing::warn!(%error, "download counts were not saved");
@@ -243,6 +251,32 @@ fn request_span<B>(request: &Request<B>) -> Span {
         uri = %traced_uri(request.uri()),
         version = ?request.version(),
     )
+}
+
+async fn spawn_scanning(
+    state: &AppState,
+) -> (
+    astrum_scan::worker::Workers,
+    astrum_scan::matcher::Matchers,
+    astrum_scan::verdict::Verdicts,
+) {
+    let scan = astrum_scan::worker::spawn(
+        state.content().clone(),
+        astrum_scan::worker::Config::load(state.db().conn()).await,
+        state.scan_metrics().clone(),
+    );
+    let matchers = astrum_scan::matcher::spawn(
+        state.db().conn().clone(),
+        astrum_scan::matcher::Config::load(state.db().conn()).await,
+        state.matcher_metrics().clone(),
+    );
+    let verdicts = astrum_scan::verdict::spawn(
+        state.db().conn().clone(),
+        astrum_scan::verdict::Config::load(state.db().conn()).await,
+        state.policy_cache().clone(),
+        state.verdict_metrics().clone(),
+    );
+    (scan, matchers, verdicts)
 }
 
 fn spawn_logging_sync(state: AppState) -> tokio::task::JoinHandle<()> {

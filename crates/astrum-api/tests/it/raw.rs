@@ -1204,6 +1204,119 @@ async fn groups_read_through_their_members_in_order() {
     );
 }
 
+async fn read(fixture: &Fixture, path: &str) -> (StatusCode, String) {
+    let reply = fixture.call(Method::GET, path, Auth::Admin, None).await;
+    (reply.status, reply.text())
+}
+
+#[tokio::test]
+async fn in_demo_mode_proxies_serve_their_cache_and_never_ask_the_remote() {
+    let fixture = ready().await;
+    allow_loopback(&fixture).await;
+    let (address, upstream) = start_upstream(&[
+        ("kept.txt", "kept"),
+        ("aged.txt", "aged"),
+        ("later.txt", "later"),
+    ])
+    .await;
+    let remote = format!("http://{address}/");
+    create(&fixture, "proxy", proxy_body("mirror", &remote, 1440)).await;
+    create(&fixture, "proxy", proxy_body("aging", &remote, 0)).await;
+    create(&fixture, "hosted", hosted("local", "ALLOW")).await;
+    create(
+        &fixture,
+        "group",
+        json!({
+            "name": "everything",
+            "online": true,
+            "storage": {"blobStoreName": "default", "strictContentTypeValidation": true},
+            "group": {"memberNames": ["mirror", "local"]}
+        }),
+    )
+    .await;
+    assert_eq!(
+        put(
+            &fixture,
+            "/repository/local/local.txt",
+            b"local",
+            Auth::Admin
+        )
+        .await,
+        StatusCode::CREATED
+    );
+    let ok = |text: &str| (StatusCode::OK, text.to_owned());
+    assert_eq!(
+        read(&fixture, "/repository/mirror/kept.txt").await,
+        ok("kept")
+    );
+    assert_eq!(
+        read(&fixture, "/repository/aging/aged.txt").await,
+        ok("aged")
+    );
+    assert_eq!(upstream.hits.load(Ordering::SeqCst), 2);
+
+    fixture.state.set_demo(true);
+    assert!(fixture.state.content().upstream_blocked());
+    assert_eq!(
+        read(&fixture, "/repository/mirror/kept.txt").await,
+        ok("kept")
+    );
+    assert_eq!(
+        read(&fixture, "/repository/aging/aged.txt").await,
+        ok("aged"),
+        "an expired copy is served as it is"
+    );
+    assert_eq!(
+        read(&fixture, "/repository/mirror/later.txt").await,
+        (
+            StatusCode::BAD_GATEWAY,
+            astrum_content::proxy::UPSTREAM_BLOCKED.to_owned()
+        )
+    );
+    assert_eq!(
+        read(&fixture, "/repository/everything/kept.txt").await,
+        ok("kept")
+    );
+    assert_eq!(
+        read(&fixture, "/repository/everything/local.txt").await,
+        ok("local"),
+        "a group passes a proxy member that cannot fetch"
+    );
+    assert_eq!(
+        read(&fixture, "/repository/everything/nowhere.txt").await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        upstream.hits.load(Ordering::SeqCst),
+        2,
+        "nothing reaches the remote"
+    );
+    let assets = fixture
+        .call(
+            Method::GET,
+            "/service/rest/v1/assets?repository=mirror",
+            Auth::Admin,
+            None,
+        )
+        .await
+        .json();
+    let paths: Vec<&str> = assets["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["path"].as_str().unwrap())
+        .collect();
+    assert_eq!(paths, ["/kept.txt"]);
+
+    fixture.state.set_demo(false);
+    assert_eq!(
+        read(&fixture, "/repository/mirror/later.txt").await,
+        ok("later"),
+        "a refused miss is not remembered as missing"
+    );
+    assert_eq!(upstream.hits.load(Ordering::SeqCst), 3);
+}
+
 #[tokio::test]
 async fn deleting_a_repository_removes_its_content_and_counts_downloads() {
     let fixture = ready().await;

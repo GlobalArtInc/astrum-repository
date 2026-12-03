@@ -26,6 +26,7 @@ pub mod usage;
 pub mod zip;
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
@@ -62,6 +63,7 @@ struct Inner {
     formats: RwLock<HashMap<&'static str, Arc<dyn Format>>>,
     gate: RwLock<Arc<dyn Gate>>,
     proxy: proxy::ProxyState,
+    upstream_blocked: AtomicBool,
     routing: routing::RoutingCache,
     downloads: downloads::Downloads,
 }
@@ -83,6 +85,7 @@ impl Content {
                 formats: RwLock::new(HashMap::new()),
                 gate: RwLock::new(Arc::new(Open)),
                 proxy: proxy::ProxyState::default(),
+                upstream_blocked: AtomicBool::new(false),
                 routing: routing::RoutingCache::default(),
                 downloads: downloads::Downloads::default(),
             }),
@@ -280,6 +283,19 @@ impl Content {
 
     pub fn forget_ssrf_settings(&self) {
         self.inner.proxy.forget_ssrf();
+    }
+
+    pub fn set_upstream_blocked(&self, blocked: bool) {
+        let was = self.inner.upstream_blocked.swap(blocked, Ordering::SeqCst);
+        if blocked && !was {
+            tracing::warn!(
+                "proxy repositories no longer ask their remotes: they serve only what they have cached"
+            );
+        }
+    }
+
+    pub fn upstream_blocked(&self) -> bool {
+        self.inner.upstream_blocked.load(Ordering::SeqCst)
     }
 
     pub async fn purge_blobs(&self, blobs: Vec<(String, uuid::Uuid)>) {

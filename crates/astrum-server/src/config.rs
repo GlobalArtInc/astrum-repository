@@ -30,6 +30,7 @@ pub const ENV_WEB_DIR: &str = "ASTRUM_WEB_DIR";
 pub const ENV_TRUSTED_PROXIES: &str = "ASTRUM_TRUSTED_PROXIES";
 pub const ENV_LDAP_CACHE_TTL: &str = "ASTRUM_LDAP_CACHE_TTL";
 pub const ENV_EXTERNAL_TOKENS: &str = "ASTRUM_EXTERNAL_TOKENS";
+pub const ENV_DEMO: &str = "ASTRUM_DEMO";
 pub const ENV_CONNECTOR_TLS_CERTIFICATE: &str = "ASTRUM_CONNECTOR_TLS_CERTIFICATE";
 pub const ENV_CONNECTOR_TLS_KEY: &str = "ASTRUM_CONNECTOR_TLS_KEY";
 
@@ -45,6 +46,7 @@ pub struct Config {
     pub connectors: ConnectorConfig,
     pub trusted_proxies: TrustedProxies,
     pub external_tokens: bool,
+    pub demo: bool,
     pub file: PathBuf,
     pub file_found: bool,
 }
@@ -115,6 +117,7 @@ struct FileConfig {
     secrets_key_file: Option<PathBuf>,
     trusted_proxies: Option<Vec<String>>,
     external_tokens: Option<bool>,
+    demo: Option<bool>,
     #[serde(default)]
     database: FileDatabase,
     #[serde(default)]
@@ -203,6 +206,7 @@ pub fn summary(config: &Config) -> Vec<(String, String)> {
             "externalTokens".to_owned(),
             config.external_tokens.to_string(),
         ),
+        ("demo".to_owned(), config.demo.to_string()),
         ("log.configuredFilter".to_owned(), config.log.filter.clone()),
         (
             "log.format".to_owned(),
@@ -300,6 +304,16 @@ pub fn load(cli: &Cli, env: &dyn Fn(&str) -> Option<String>) -> Result<Config, C
         }
     };
 
+    let demo = if cli.demo {
+        true
+    } else {
+        match (env(ENV_DEMO), parsed.demo) {
+            (Some(value), _) => parse_switch(&value, Origin::Env(ENV_DEMO))?,
+            (None, Some(value)) => value,
+            (None, None) => false,
+        }
+    };
+
     let filter = match (env(ENV_LOG), parsed.log.filter) {
         (Some(value), _) => check_filter(value, Origin::Env(ENV_LOG))?,
         (None, Some(value)) => check_filter(value, Origin::File("log.filter"))?,
@@ -322,6 +336,7 @@ pub fn load(cli: &Cli, env: &dyn Fn(&str) -> Option<String>) -> Result<Config, C
         connectors,
         trusted_proxies,
         external_tokens,
+        demo,
         file,
         file_found,
     })
@@ -528,6 +543,28 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(error.starts_with(ENV_EXTERNAL_TOKENS), "{error}");
+    }
+
+    #[test]
+    fn demo_mode_is_off_unless_switched_on() {
+        let off = load(&Cli::default(), &env(&[])).unwrap();
+        assert!(!off.demo);
+        assert!(summary(&off).contains(&("demo".to_owned(), "false".to_owned())));
+        let on = |config: Config| config.demo;
+        let flag = <Cli as clap::Parser>::try_parse_from(["astrum", "--demo"]).unwrap();
+        assert!(on(load(&flag, &env(&[(ENV_DEMO, "false")])).unwrap()));
+        assert!(on(
+            load(&Cli::default(), &env(&[(ENV_DEMO, "yes")])).unwrap()
+        ));
+        let dir = data_dir_with("demo = true\n");
+        assert!(on(load(&cli_in(dir.path()), &env(&[])).unwrap()));
+        assert!(!on(
+            load(&cli_in(dir.path()), &env(&[(ENV_DEMO, "off")])).unwrap()
+        ));
+        let error = load(&Cli::default(), &env(&[(ENV_DEMO, "maybe")]))
+            .unwrap_err()
+            .to_string();
+        assert!(error.starts_with(ENV_DEMO), "{error}");
     }
 
     #[test]

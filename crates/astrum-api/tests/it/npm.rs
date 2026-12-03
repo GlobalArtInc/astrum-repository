@@ -1269,6 +1269,57 @@ async fn proxies_rewrite_and_cache_remote_packages() {
 }
 
 #[tokio::test]
+async fn in_demo_mode_npm_proxies_answer_from_their_cache_only() {
+    let fixture = ready().await;
+    allow_loopback(&fixture).await;
+    let (address, upstream) = start_upstream().await;
+    create(
+        &fixture,
+        "proxy",
+        proxy("npm-proxy", &format!("http://{address}/"), 0),
+    )
+    .await;
+    let packument = "/repository/npm-proxy/@team%2ftool";
+    let cached = "/repository/npm-proxy/@team/tool/-/tool-2.0.0.tgz";
+    let uncached = "/repository/npm-proxy/@team/tool/-/tool-1.0.0.tgz";
+    assert_eq!(get(&fixture, packument).await.status, StatusCode::OK);
+    assert_eq!(get(&fixture, cached).await.status, StatusCode::OK);
+    let asked = upstream.hits.lock().unwrap().len();
+    assert_eq!(asked, 2);
+
+    fixture.state.set_demo(true);
+    let stale = get(&fixture, packument).await;
+    assert_eq!(stale.status, StatusCode::OK, "{}", stale.text());
+    assert_eq!(
+        stale.json()["versions"]["2.0.0"]["dist"]["tarball"],
+        "http://localhost/repository/npm-proxy/@team/tool/-/tool-2.0.0.tgz"
+    );
+    let file = get(&fixture, cached).await;
+    assert_eq!(file.status, StatusCode::OK);
+    assert_eq!(file.text(), "upstream tarball 2.0.0");
+    for missing in [uncached, "/repository/npm-proxy/other"] {
+        let refused = get(&fixture, missing).await;
+        assert_eq!(refused.status, StatusCode::BAD_GATEWAY, "{missing}");
+        assert_eq!(
+            refused.json()["error"],
+            astrum_content::proxy::UPSTREAM_BLOCKED,
+            "{missing}"
+        );
+    }
+    assert_eq!(upstream.hits.lock().unwrap().len(), asked);
+    let components = get(&fixture, "/service/rest/v1/components?repository=npm-proxy")
+        .await
+        .json();
+    assert_eq!(components["items"].as_array().unwrap().len(), 1);
+    assert_eq!(components["items"][0]["version"], "2.0.0");
+
+    fixture.state.set_demo(false);
+    let fetched = get(&fixture, uncached).await;
+    assert_eq!(fetched.status, StatusCode::OK, "{}", fetched.text());
+    assert_eq!(fetched.text(), "upstream tarball 1.0.0");
+}
+
+#[tokio::test]
 async fn groups_merge_their_members() {
     let fixture = ready().await;
     allow_loopback(&fixture).await;

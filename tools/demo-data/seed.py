@@ -3,8 +3,10 @@ import hashlib
 import io
 import json
 import os
+import secrets
 import sys
 import tarfile
+import textwrap
 import time
 import urllib.error
 import urllib.request
@@ -15,11 +17,29 @@ BASE = os.environ.get("ASTRUM_URL", "http://127.0.0.1:8081").rstrip("/")
 USER = os.environ.get("ASTRUM_USER", "admin")
 PASSWORD = os.environ.get("ASTRUM_PASSWORD", "")
 STORE = os.environ.get("ASTRUM_BLOB_STORE", "default")
+DEMO_VIEWER = os.environ.get("ASTRUM_DEMO_VIEWER") == "1"
 AUTH = "Basic " + base64.b64encode(f"{USER}:{PASSWORD}".encode()).decode()
 REPORT = []
+SEEDED = []
+ROLLBACK = []
+
+VIEWER_ROLE = "demo-viewer"
+ANONYMOUS_USER = "anonymous"
+DEFAULT_REALM = "AstrumAuthorizingRealm"
+LOCAL_SOURCE = "default"
+VIEWER_DOMAINS = ("search", "selectors", "privileges", "roles", "tasks")
+READ_ACTIONS = {"READ", "BROWSE"}
+BANNER = (
+    '<div style="background:#fff3bf;color:#1f2328;padding:6px 12px;text-align:center;font-size:14px">'
+    "Demo stand: read-only, nothing you do here is saved.</div>"
+)
 
 
-def call(method, path, body=None, headers=None, raw=False):
+class Refused(Exception):
+    pass
+
+
+def call(method, path, body=None, headers=None, raw=False, auth=True):
     data = None
     sent = dict(headers or {})
     if body is not None and not raw:
@@ -27,7 +47,8 @@ def call(method, path, body=None, headers=None, raw=False):
         sent.setdefault("Content-Type", "application/json")
     elif body is not None:
         data = body
-    sent.setdefault("Authorization", AUTH)
+    if auth:
+        sent.setdefault("Authorization", AUTH)
     request = urllib.request.Request(BASE + path, data=data, method=method, headers=sent)
     try:
         with urllib.request.urlopen(request, timeout=120) as response:
@@ -75,6 +96,7 @@ def repository(api, kind, name, extra):
     status, _, _ = call("GET", f"/service/rest/v1/repositories/{name}")
     if status == 200:
         note("repository", name, "exists", True)
+        SEEDED.append(name)
         return
     body = {"name": name, "online": True}
     body.update(extra)
@@ -82,6 +104,8 @@ def repository(api, kind, name, extra):
     note("repository", name, status if status != 201 else "created", status == 201)
     if status != 201:
         print("   ", text.decode(errors="replace")[:300])
+    else:
+        SEEDED.append(name)
 
 
 def cleanup_policy(name, format_id, days, notes):
@@ -303,6 +327,418 @@ def warm(label, path):
     note("proxy", label, f"{status} in {time.monotonic() - started:.1f}s, {len(body)} bytes", status == 200)
 
 
+def json_of(text):
+    try:
+        return json.loads(text)
+    except ValueError:
+        return None
+
+
+def shown(text, secret=None):
+    message = text.decode(errors="replace")
+    if secret:
+        message = message.replace(secret, "***")
+    return message[:300]
+
+
+def local_user(user_id):
+    status, text, _ = call("GET", f"/service/rest/v1/security/users?userId={user_id}")
+    listed = json_of(text)
+    if status != 200 or not isinstance(listed, list):
+        return status, None
+    for user in listed:
+        if isinstance(user, dict) and user.get("userId") == user_id and user.get("source") == LOCAL_SOURCE:
+            return status, user
+    return 404, None
+
+
+def demo_user(user_id, first_name, roles):
+    status, user = local_user(user_id)
+    if user is not None:
+        note("user", user_id, "exists", True)
+        return
+    if status != 404:
+        note("user", user_id, f"lookup {status}", False)
+        return
+    password = secrets.token_urlsafe(32)
+    body = {
+        "userId": user_id,
+        "firstName": first_name,
+        "lastName": "Example",
+        "emailAddress": f"{user_id}@example.org",
+        "password": password,
+        "status": "active",
+        "roles": roles,
+    }
+    status, text, _ = call("POST", "/service/rest/v1/security/users", body)
+    note("user", user_id, status, status in (200, 201))
+    if status not in (200, 201):
+        print("   ", shown(text, password))
+
+
+def created(kind, name, lookup, path, body):
+    status, _, _ = call("GET", lookup)
+    if status == 200:
+        note(kind, name, "exists", True)
+        return
+    status, text, _ = call("POST", path, body)
+    note(kind, name, status, status in (200, 201, 204))
+    if status not in (200, 201, 204):
+        print("   ", shown(text))
+
+
+def demo_task(name, kind, properties):
+    status, text, _ = call("GET", "/service/rest/v1/tasks")
+    listed = json_of(text)
+    items = listed.get("items") if isinstance(listed, dict) else None
+    if status != 200 or not isinstance(items, list):
+        note("task", name, f"list {status}", False)
+        return
+    if any(isinstance(item, dict) and item.get("name") == name for item in items):
+        note("task", name, "exists", True)
+        return
+    status, text, _ = call("GET", "/service/rest/v1/tasks/templates")
+    templates = json_of(text)
+    template = None
+    if status == 200 and isinstance(templates, list):
+        template = next((item for item in templates if isinstance(item, dict) and item.get("type") == kind), None)
+    if template is None or not isinstance(template.get("properties"), dict):
+        note("task", name, f"no {kind} template, skipped", False)
+        return
+    body = {
+        "type": kind,
+        "name": name,
+        "enabled": True,
+        "notificationCondition": "FAILURE",
+        "frequency": {"schedule": "manual"},
+        "properties": dict(template["properties"], **properties),
+    }
+    status, text, _ = call("POST", "/service/rest/v1/tasks", body)
+    note("task", name, status, status in (200, 201))
+    if status not in (200, 201):
+        print("   ", shown(text))
+
+
+def banner():
+    status, text, _ = call("GET", "/service/rest/v1/capabilities/rapture.branding")
+    if status == 200:
+        current = json_of(text)
+        properties = current.get("properties") if isinstance(current, dict) else None
+        ours = (
+            isinstance(properties, dict)
+            and current.get("enabled") is True
+            and properties.get("headerEnabled") == "true"
+            and properties.get("headerHtml") == BANNER
+        )
+        note("banner", "header", "exists" if ours else "another branding exists, left as it is", ours)
+        return
+    if status != 404:
+        note("banner", "header", status, False)
+        return
+    body = {
+        "type": "rapture.branding",
+        "enabled": True,
+        "notes": "Banner of the read-only demo stand",
+        "properties": {"headerEnabled": "true", "headerHtml": BANNER, "footerEnabled": "false", "footerHtml": ""},
+    }
+    status, text, _ = call("POST", "/service/rest/v1/capabilities", body)
+    note("banner", "header", status, status == 201)
+    if status != 201:
+        print("   ", shown(text))
+
+
+def well_formed(item):
+    if not isinstance(item, dict):
+        return False
+    if not all(isinstance(item.get(key), str) and item.get(key) for key in ("name", "type")):
+        return False
+    if not isinstance(item.get("readOnly"), bool):
+        return False
+    actions = item.get("actions")
+    return actions is None or (isinstance(actions, list) and all(isinstance(action, str) for action in actions))
+
+
+def readable(item):
+    name = item["name"]
+    actions = item.get("actions")
+    if not (name.endswith("-read") or name.endswith("-browse")):
+        return False
+    if item["readOnly"] is not True or not actions or not set(actions) <= READ_ACTIONS:
+        return False
+    if item["type"] == "application":
+        return isinstance(item.get("domain"), str) and item["domain"] in VIEWER_DOMAINS
+    if item["type"] == "repository-view":
+        return all(isinstance(item.get(key), str) and item.get(key) for key in ("format", "repository"))
+    return False
+
+
+def views(chosen, repository_name):
+    granted = {
+        tuple(item["actions"])
+        for item in chosen.values()
+        if item["type"] == "repository-view" and item.get("repository") == repository_name
+    }
+    return ("BROWSE",) in granted and ("READ",) in granted
+
+
+def viewer_privileges():
+    status, text, _ = call("GET", "/service/rest/v1/security/privileges")
+    listed = json_of(text)
+    if status != 200 or not isinstance(listed, list) or not listed:
+        raise Refused(f"the privilege list is unusable ({status}); anonymous access was not touched")
+    if not all(well_formed(item) for item in listed):
+        raise Refused("the privilege list holds malformed entries; anonymous access was not touched")
+    chosen = {item["name"]: item for item in listed if readable(item)}
+    if not SEEDED:
+        raise Refused("no demo repository exists to check the privileges against; anonymous access was not touched")
+    required = {"as-repository-view-*-*-browse", "as-repository-view-*-*-read"}
+    missing = sorted(required - set(chosen)) + [name for name in SEEDED if not views(chosen, name)]
+    if missing:
+        raise Refused(
+            f"browse and read privileges are missing for {', '.join(missing)}; anonymous access was not touched"
+        )
+    return sorted(chosen)
+
+
+def exact(role, privileges):
+    held = role.get("privileges")
+    return (
+        isinstance(held, list)
+        and all(isinstance(privilege, str) for privilege in held)
+        and sorted(held) == privileges
+        and role.get("roles") == []
+        and role.get("source") == LOCAL_SOURCE
+        and role.get("readOnly") is False
+    )
+
+
+def viewer_role(privileges):
+    path = f"/service/rest/v1/security/roles/{VIEWER_ROLE}"
+    body = {
+        "id": VIEWER_ROLE,
+        "name": VIEWER_ROLE,
+        "source": LOCAL_SOURCE,
+        "description": "Reads the repositories, search, roles, privileges, content selectors and tasks, changes nothing",
+        "privileges": privileges,
+        "roles": [],
+    }
+    status, text, _ = call("GET", path)
+    current = json_of(text)
+    if status == 404:
+        status, text, _ = call("POST", "/service/rest/v1/security/roles", body)
+        note("role", VIEWER_ROLE, status, status in (200, 201))
+        if status not in (200, 201):
+            raise Refused(f"the role {VIEWER_ROLE} could not be created ({status}): {shown(text)}")
+    elif status == 200 and isinstance(current, dict):
+        if exact(current, privileges):
+            note("role", VIEWER_ROLE, "exists", True)
+        else:
+            status, text, _ = call("PUT", path, body)
+            note("role", VIEWER_ROLE, "updated" if status == 204 else status, status == 204)
+            if status != 204:
+                raise Refused(f"the role {VIEWER_ROLE} could not be updated ({status}): {shown(text)}")
+    else:
+        raise Refused(f"the role {VIEWER_ROLE} could not be read ({status}); anonymous access was not touched")
+    status, text, _ = call("GET", path)
+    current = json_of(text)
+    if status != 200 or not isinstance(current, dict) or not exact(current, privileges):
+        raise Refused(f"the role {VIEWER_ROLE} does not hold exactly the chosen privileges; anonymous access was not touched")
+    print(f"    {VIEWER_ROLE} holds {len(privileges)} privileges:")
+    print(
+        textwrap.fill(
+            ", ".join(privileges),
+            width=110,
+            initial_indent="    ",
+            subsequent_indent="    ",
+            break_long_words=False,
+            break_on_hyphens=False,
+        )
+    )
+
+
+def anonymous_settings():
+    status, text, _ = call("GET", "/service/rest/v1/security/anonymous")
+    settings = json_of(text)
+    if (
+        status != 200
+        or not isinstance(settings, dict)
+        or not isinstance(settings.get("enabled"), bool)
+        or not isinstance(settings.get("userId"), str)
+        or not isinstance(settings.get("realmName"), str)
+    ):
+        return None
+    return settings
+
+
+def user_body(user, status, roles):
+    return {
+        "userId": user["userId"],
+        "firstName": user.get("firstName") or "",
+        "lastName": user.get("lastName") or "",
+        "emailAddress": user.get("emailAddress") or "",
+        "source": LOCAL_SOURCE,
+        "status": status,
+        "roles": roles,
+    }
+
+
+def allowed(permission):
+    parts = permission.split(":") if isinstance(permission, str) else []
+    if len(parts) == 3:
+        known = parts[1] in VIEWER_DOMAINS
+    elif len(parts) == 5:
+        known = parts[1] == "repository-view" and all(parts[2:4])
+    else:
+        return False
+    return parts[0] == "astrum" and known and set(parts[-1].split(",")) <= {"read", "browse"}
+
+
+def anonymous_view():
+    status, text, _ = call("GET", "/service/rest/internal/ui/state", auth=False)
+    state = json_of(text)
+    if status != 200 or not isinstance(state, dict):
+        raise Refused(f"the server did not say what anonymous visitors see ({status})")
+    permissions = state.get("permissions")
+    if (
+        state.get("anonymousAccess") is not True
+        or state.get("user") is not None
+        or not isinstance(permissions, list)
+        or not permissions
+    ):
+        raise Refused(f"anonymous visitors do not hold the role {VIEWER_ROLE}")
+    wider = [str(permission) for permission in permissions if not allowed(permission)]
+    if wider:
+        raise Refused(f"anonymous visitors would hold more than allowed: {', '.join(wider[:10])}")
+    note("anonymous", "visitors only read", f"{len(permissions)} permissions", True)
+
+
+def grant_anonymous(before, user):
+    if user["roles"] == [VIEWER_ROLE] and user["status"] == "active":
+        note("anonymous", f"user {ANONYMOUS_USER}", "exists", True)
+    else:
+        status, text, _ = call(
+            "PUT", f"/service/rest/v1/security/users/{ANONYMOUS_USER}", user_body(user, "active", [VIEWER_ROLE])
+        )
+        note("anonymous", f"user {ANONYMOUS_USER}", status, status == 204)
+        if status != 204:
+            raise Refused(f"the roles of the user {ANONYMOUS_USER} could not be set ({status}): {shown(text)}")
+    status, current = local_user(ANONYMOUS_USER)
+    if current is None or current.get("roles") != [VIEWER_ROLE] or current.get("status") != "active":
+        raise Refused(f"the user {ANONYMOUS_USER} does not hold exactly the role {VIEWER_ROLE} ({status})")
+    wanted = {"enabled": True, "userId": ANONYMOUS_USER, "realmName": before["realmName"] or DEFAULT_REALM}
+    if before == wanted:
+        note("anonymous", "access", "on", True)
+    else:
+        status, text, _ = call("PUT", "/service/rest/v1/security/anonymous", wanted)
+        note("anonymous", "access", status, status == 200)
+        if status != 200:
+            raise Refused(f"anonymous access could not be turned on ({status}): {shown(text)}")
+    if anonymous_settings() != wanted:
+        raise Refused("the anonymous access settings read back differ from the ones set")
+    anonymous_view()
+
+
+def attempt(action):
+    try:
+        return action()
+    except BaseException as error:
+        print(f"    {type(error).__name__}: {error}")
+        return None
+
+
+def exposure(settings):
+    holder = settings["userId"] if settings is not None and settings["enabled"] else ANONYMOUS_USER
+    found = attempt(lambda: local_user(holder)[1])
+    roles = found.get("roles") if isinstance(found, dict) else None
+    if not isinstance(roles, list):
+        held = "roles that could not be read"
+    else:
+        held = "the roles " + ", ".join(map(str, roles)) if roles else "no roles"
+    if settings is None:
+        return f"anonymous access could not be read back and may be OPEN, the user {holder} has {held}"
+    if settings["enabled"]:
+        return f"anonymous access is OPEN as the user {holder} with {held}"
+    return f"anonymous access is closed, the user {holder} has {held}"
+
+
+def restore(before, user):
+    status = attempt(lambda: call("PUT", "/service/rest/v1/security/anonymous", before)[0])
+    after = attempt(anonymous_settings)
+    note("restore", "anonymous access", status, after == before)
+    if after is None or (after != before and after["enabled"]):
+        return "rollback failed: " + exposure(after)
+    status = attempt(
+        lambda: call(
+            "PUT", f"/service/rest/v1/security/users/{ANONYMOUS_USER}", user_body(user, user["status"], user["roles"])
+        )[0]
+    )
+    current = attempt(lambda: local_user(ANONYMOUS_USER)[1])
+    back = (
+        isinstance(current, dict) and current.get("roles") == user["roles"] and current.get("status") == user["status"]
+    )
+    note("restore", f"user {ANONYMOUS_USER}", status, back)
+    return ("rolled back: " if after == before and back else "rollback failed: ") + exposure(after)
+
+
+def open_to_anonymous():
+    before = anonymous_settings()
+    if before is None:
+        raise Refused("the anonymous access settings could not be read; they were not changed")
+    status, user = local_user(ANONYMOUS_USER)
+    if user is None or not isinstance(user.get("roles"), list) or not isinstance(user.get("status"), str):
+        raise Refused(f"the local user {ANONYMOUS_USER} could not be read ({status}); anonymous access was not changed")
+    try:
+        grant_anonymous(before, user)
+    except BaseException:
+        outcome = attempt(lambda: restore(before, user))
+        ROLLBACK.append(outcome or "rollback failed: it broke off, the state of anonymous access is unknown")
+        raise
+
+
+def demo():
+    print(f"\ndemo stand: role {VIEWER_ROLE} for anonymous visitors")
+    demo_user("alice", "Alice", ["developers"])
+    demo_user("bob", "Bob", ["developers"])
+    created(
+        "selector",
+        "demo-docs",
+        "/service/rest/v1/security/content-selectors/demo-docs",
+        "/service/rest/v1/security/content-selectors",
+        {"name": "demo-docs", "description": "Paths under /demo/docs/", "expression": 'path =^ "/demo/docs/"'},
+    )
+    created(
+        "privilege",
+        "demo-docs-read",
+        "/service/rest/v1/security/privileges/demo-docs-read",
+        "/service/rest/v1/security/privileges/repository-content-selector",
+        {
+            "name": "demo-docs-read",
+            "description": "Read the files under /demo/docs/ in raw-hosted",
+            "actions": ["READ"],
+            "format": "raw",
+            "repository": "raw-hosted",
+            "contentSelector": "demo-docs",
+        },
+    )
+    created(
+        "routing",
+        "demo-block-internal",
+        "/service/rest/v1/routing-rules/demo-block-internal",
+        "/service/rest/v1/routing-rules",
+        {
+            "name": "demo-block-internal",
+            "description": "Keeps requests for internal paths away from the remotes",
+            "mode": "BLOCK",
+            "matchers": ["^/internal/.*"],
+        },
+    )
+    demo_task("demo-compact-blobs", "blobstore.compact", {"blobstoreName": STORE})
+    banner()
+    viewer_role(viewer_privileges())
+    demo_user("carol", "Carol", [VIEWER_ROLE])
+    open_to_anonymous()
+
+
 def main():
     if not PASSWORD:
         sys.exit("set ASTRUM_PASSWORD (and ASTRUM_URL, ASTRUM_USER)")
@@ -457,8 +893,19 @@ def main():
     warm("go-proxy: golang.org/x/text", "/repository/go-proxy/golang.org/x/text/@v/list")
     warm("nuget.org-proxy: index", "/repository/nuget.org-proxy/index.json")
 
+    problem = None
+    if DEMO_VIEWER:
+        try:
+            demo()
+        except Refused as refusal:
+            problem = str(refusal)
+        except BaseException as failure:
+            problem = type(failure).__name__ + (f": {failure}" if str(failure) else "")
+
     failed = [entry for entry in REPORT if not entry[3]]
     print(f"\n{len(REPORT) - len(failed)} done, {len(failed)} not done")
+    if problem is not None:
+        sys.exit("; ".join([f"the demo stand is not ready: {problem}"] + ROLLBACK))
 
 
 if __name__ == "__main__":

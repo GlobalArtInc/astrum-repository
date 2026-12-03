@@ -1579,6 +1579,65 @@ async fn proxies_rewrite_addresses_and_groups_merge_their_members() {
 }
 
 #[tokio::test]
+async fn in_demo_mode_an_expired_package_is_served_without_asking_the_remote() {
+    let fixture = ready().await;
+    astrum_db::setting::put(
+        fixture.state.db().conn(),
+        SSRF_KEY,
+        &SsrfProtection {
+            enabled: true,
+            allowed_ips: vec!["127.0.0.1".to_owned()],
+            allowed_domains: vec![],
+        },
+    )
+    .await
+    .unwrap();
+    let upstream = Upstream {
+        latest: Arc::new(vsix(&Spec {
+            namespace: "far",
+            name: "away",
+            version: "2.0.0",
+            ..Spec::default()
+        })),
+        ..Default::default()
+    };
+    let remote = Router::new()
+        .route("/{*path}", routing::get(upstream_file))
+        .with_state(upstream.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address: SocketAddr = listener.local_addr().unwrap();
+    *upstream.address.lock().unwrap() = address.to_string();
+    tokio::spawn(async move { axum::serve(listener, remote).await.unwrap() });
+    create(
+        &fixture,
+        "proxy",
+        json!({
+            "name": "vsx-aging",
+            "online": true,
+            "storage": {"blobStoreName": "default", "strictContentTypeValidation": true},
+            "proxy": {"remoteUrl": format!("http://{address}/"), "contentMaxAge": 0, "metadataMaxAge": 0},
+            "negativeCache": {"enabled": true, "timeToLive": 1440},
+            "httpClient": {"blocked": false, "autoBlock": true},
+        }),
+    )
+    .await;
+    let path = "/repository/vsx-aging/api/far/away/2.0.0/file/far.away-2.0.0.vsix";
+    let fetched = get(&fixture, path, Auth::Admin).await;
+    assert_eq!(fetched.status, StatusCode::OK, "{}", fetched.text());
+    assert_eq!(
+        hit_count(&upstream, "api/far/away/2.0.0/file/far.away-2.0.0.sha256"),
+        1
+    );
+    let asked = upstream.hits.lock().unwrap().len();
+
+    fixture.state.set_demo(true);
+    let stale = get(&fixture, path, Auth::Admin).await;
+    assert_eq!(stale.status, StatusCode::OK, "{}", stale.text());
+    assert_eq!(stale.body, *upstream.latest);
+    assert_eq!(upstream.hits.lock().unwrap().len(), asked);
+}
+
+#[tokio::test]
 async fn deleting_packages_updates_the_metadata() {
     let fixture = ready().await;
     create(&fixture, "hosted", hosted("vsx", "ALLOW_ONCE")).await;

@@ -45,6 +45,7 @@ mod customers_repositories;
 mod customers_tokens;
 mod customers_usage;
 mod dart_pub;
+mod demo;
 mod diagnostics;
 mod docker;
 mod docker_connectors;

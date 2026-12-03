@@ -17,6 +17,7 @@ fn config(test: &TestDatabase, data_dir: PathBuf) -> Config {
         connectors: Default::default(),
         trusted_proxies: Default::default(),
         external_tokens: false,
+        demo: false,
         file: data_dir.join("etc/astrum.toml"),
         file_found: false,
     }
@@ -116,6 +117,46 @@ async fn trusted_proxies_reach_the_running_state() {
             .trusted_proxies()
             .contains("192.0.2.1".parse().unwrap())
     );
+}
+
+#[tokio::test]
+async fn a_demo_server_refuses_changes_and_stops_cleanly() {
+    let test = TestDatabase::create().await;
+    let data = tempfile::tempdir().unwrap();
+    let config = Config {
+        demo: true,
+        ..config(&test, data.path().join("data"))
+    };
+    let server = Server::start(&config).await.unwrap();
+    assert!(server.state().demo());
+    assert!(server.state().content().upstream_blocked());
+    let address = server.local_addr();
+    let password = std::fs::read_to_string(config.data_dir.join("admin.password"))
+        .unwrap()
+        .trim()
+        .to_owned();
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let running = tokio::spawn(server.run(async {
+        let _ = stopped.await;
+    }));
+    check(address).await.unwrap();
+
+    let refused = reqwest::Client::new()
+        .post(format!(
+            "http://{address}/service/rest/v1/repositories/raw/hosted"
+        ))
+        .basic_auth("admin", Some(&password))
+        .header("content-type", "application/json")
+        .body(r#"{"name": "files"}"#)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(refused.status(), 403);
+    let body: serde_json::Value = serde_json::from_str(&refused.text().await.unwrap()).unwrap();
+    assert_eq!(body["message"], astrum_api::demo::REFUSED_MESSAGE);
+
+    stop.send(()).unwrap();
+    running.await.unwrap().unwrap();
 }
 
 fn ip_allow_reset(data: &std::path::Path, url: Option<&str>) -> std::process::Output {
