@@ -267,11 +267,14 @@ export function initials(userId: string): string {
 
 export function UserMenu() {
   const { t } = useI18n();
-  const { user, state } = useSession();
+  const { user, anonymousAccess, state } = useSession();
   const location = useLocation();
   const navigate = useNavigate();
   const signOut = useSignOut();
   if (!user) {
+    if (state.demo === true && anonymousAccess) {
+      return null;
+    }
     const label = t('shell.user.signIn');
     return (
       <WithTooltip label={label}>

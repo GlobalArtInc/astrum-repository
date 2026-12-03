@@ -37,10 +37,13 @@ export function Guard({
   requiresUser?: boolean;
   children: ReactNode;
 }) {
-  const { user, can, restricted } = useSession();
+  const { user, can, restricted, anonymousAccess, state } = useSession();
   const location = useLocation();
   const allowed = can(need);
   if (!user && (requiresUser || !allowed)) {
+    if (state.demo === true && anonymousAccess) {
+      return <NoAccess />;
+    }
     return <Navigate to={loginPath(location.pathname + location.search + location.hash)} replace />;
   }
   if (restricted && location.pathname !== SECURITY_PATH) {

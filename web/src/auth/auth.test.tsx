@@ -8,6 +8,7 @@ import { settingsArea } from '../areas/settings';
 import { GITHUB_STARS } from '../shell/GithubLink';
 import { ADMIN_STATE, ANONYMOUS_STATE, fakeServer, jsonResponse, renderWithApp } from '../test/render';
 import { openFresh } from './browser';
+import { Guard } from './Guard';
 import { STATE_KEY } from './state';
 
 vi.mock('./browser', () => ({ openFresh: vi.fn() }));
@@ -15,6 +16,18 @@ vi.mock('./browser', () => ({ openFresh: vi.fn() }));
 const AREAS = [dashboardArea, settingsArea];
 const TWO_FACTOR_STATUS = '/service/rest/internal/ui/user/two-factor';
 const STRANGER: UiState = { ...ANONYMOUS_STATE, anonymousAccess: false, permissions: [] };
+const DEMO_STATE: UiState = { ...ANONYMOUS_STATE, demo: true };
+const GUARDED_ROUTES = [
+  {
+    path: '/secret',
+    element: (
+      <Guard need="astrum:*">
+        <p>secret page</p>
+      </Guard>
+    ),
+  },
+  { path: '/login', element: <p>login screen</p> },
+];
 
 function app(path: string, state: UiState) {
   return renderWithApp(null, { path, state, areas: AREAS, routes: buildRoutes(AREAS) });
@@ -86,9 +99,53 @@ describe('the login page', () => {
     );
   });
 
+  it('offers only the way on in demo mode', async () => {
+    app('/login?returnTo=%2Fbrowse', { ...DEMO_STATE, adminPasswordFile: '/astrum-data/admin.password' });
+    expect(await screen.findByRole('heading', { name: 'Welcome' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Continue without signing in' })).toHaveAttribute(
+      'href',
+      '/browse',
+    );
+    expect(screen.queryByLabelText('User name')).toBeNull();
+    expect(screen.queryByLabelText('Password')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
+    expect(screen.queryByText('Sign in to continue')).toBeNull();
+    expect(screen.queryByText('/astrum-data/admin.password')).toBeNull();
+  });
+
+  it('keeps the form when demo mode is off', async () => {
+    app('/login', { ...ANONYMOUS_STATE, demo: false });
+    expect(await screen.findByLabelText('User name')).toBeInTheDocument();
+    expect(screen.getByLabelText('Password')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Continue without signing in' })).toBeInTheDocument();
+  });
+
   it('sends signed-in users on', async () => {
     const { router } = app('/login?returnTo=%2Fsettings', ADMIN_STATE);
     await waitFor(() => expect(router.state.location.pathname).toBe('/settings'));
+  });
+});
+
+describe('the guard', () => {
+  it('shows no access instead of the login page to a demo visitor', async () => {
+    const { router } = renderWithApp(null, {
+      path: '/secret',
+      state: DEMO_STATE,
+      routes: GUARDED_ROUTES,
+    });
+    expect(await screen.findByRole('heading', { name: 'You cannot open this page' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/secret');
+  });
+
+  it('sends an anonymous caller to the login page when demo mode is off', async () => {
+    const { router } = renderWithApp(null, {
+      path: '/secret',
+      state: ANONYMOUS_STATE,
+      routes: GUARDED_ROUTES,
+    });
+    expect(await screen.findByText('login screen')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/login');
   });
 });
 
