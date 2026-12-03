@@ -2,6 +2,7 @@ pub mod auth;
 pub mod base_url;
 pub mod client;
 pub mod customer_expiry;
+pub mod demo;
 pub mod domains;
 pub mod error;
 pub mod forecast;
@@ -20,7 +21,7 @@ pub mod second_factor;
 pub mod space;
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use astrum_blob::BlobStores;
@@ -66,6 +67,7 @@ struct Inner {
     started_at: chrono::DateTime<chrono::FixedOffset>,
     application_port: OnceLock<u16>,
     trusted_proxies: OnceLock<client::TrustedProxies>,
+    demo: AtomicBool,
     image_transfers: OnceLock<Arc<dyn images::ImageTransfers>>,
     promotion_budget: OnceLock<std::time::Duration>,
     repository_changes: tokio::sync::Notify,
@@ -124,6 +126,7 @@ impl AppState {
                 started_at: chrono::Utc::now().fixed_offset(),
                 application_port: OnceLock::new(),
                 trusted_proxies: OnceLock::new(),
+                demo: AtomicBool::new(false),
                 image_transfers: OnceLock::new(),
                 promotion_budget: OnceLock::new(),
                 repository_changes: tokio::sync::Notify::new(),
@@ -259,6 +262,15 @@ impl AppState {
             .unwrap_or(&client::NO_PROXIES)
     }
 
+    pub fn set_demo(&self, on: bool) {
+        self.content().set_upstream_blocked(on);
+        self.inner.demo.store(on, Ordering::SeqCst);
+    }
+
+    pub fn demo(&self) -> bool {
+        self.inner.demo.load(Ordering::SeqCst)
+    }
+
     pub fn repository_changes(&self) -> &tokio::sync::Notify {
         &self.inner.repository_changes
     }
@@ -360,6 +372,7 @@ pub fn router_with(state: AppState, extra: Router<AppState>) -> Router {
 pub fn on_domains(state: AppState, app: Router) -> Router {
     Router::new()
         .fallback_service(app)
+        .layer(middleware::from_fn_with_state(state.clone(), demo::guard))
         .layer(middleware::from_fn_with_state(
             state.clone(),
             metrics::track,

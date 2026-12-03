@@ -100,6 +100,9 @@ fn negative_ttl(ctx: &Ctx) -> Option<Duration> {
 }
 
 fn fresh(ctx: &Ctx, asset: &Asset, record: &Record) -> bool {
+    if ctx.content.upstream_blocked() {
+        return true;
+    }
     if record.latest.is_some() {
         return proxy::is_fresh(ctx, asset, Freshness::Metadata);
     }

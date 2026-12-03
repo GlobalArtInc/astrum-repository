@@ -14,7 +14,7 @@ use sea_orm::ConnectionTrait;
 use serde_json::json;
 
 use crate::store::{self, Asset, PutAsset};
-use crate::{Content, ContentError, ContentRequest, Ctx, Format, Gate};
+use crate::{Content, ContentError, ContentRequest, Ctx, Format, Freshness, Gate, proxy};
 
 struct Refuse;
 
@@ -123,6 +123,35 @@ async fn a_format_has_no_inventory_unless_it_defines_one() {
     };
     let inventory = Plain.inventory(&ctx, &component).await.unwrap();
     assert!(inventory.is_none());
+}
+
+#[tokio::test]
+async fn every_cached_copy_is_fresh_while_remotes_are_blocked() {
+    let (_test, content, dir, ctx) = setup().await;
+    astrum_blob::bootstrap(ctx.db(), dir.path()).await.unwrap();
+    ctx.db()
+        .execute_unprepared(
+            "INSERT INTO repository (name, format, type) VALUES ('releases', 'maven2', 'hosted')",
+        )
+        .await
+        .unwrap();
+    let path = "org/x/1.0/x-1.0.jar";
+    let body = stream::iter(vec![Ok::<Bytes, std::io::Error>(Bytes::from_static(b"x"))]).boxed();
+    store::put(&ctx, PutAsset::cached(path), body)
+        .await
+        .unwrap();
+    let mut asset = store::find(ctx.db(), "releases", path)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(proxy::is_fresh(&ctx, &asset, Freshness::Content));
+    asset.last_verified_at = Some((chrono::Utc::now() - chrono::Duration::days(2)).fixed_offset());
+    assert!(!proxy::is_fresh(&ctx, &asset, Freshness::Content));
+    content.set_upstream_blocked(true);
+    assert!(proxy::is_fresh(&ctx, &asset, Freshness::Content));
+    assert!(proxy::is_fresh(&ctx, &asset, Freshness::Metadata));
+    content.set_upstream_blocked(false);
+    assert!(!proxy::is_fresh(&ctx, &asset, Freshness::Metadata));
 }
 
 #[tokio::test]

@@ -50,6 +50,12 @@ pub struct Cli {
         help = "Let OpenID Connect and LDAP accounts hold personal access tokens [env: ASTRUM_EXTERNAL_TOKENS] [default: off]"
     )]
     pub external_tokens: bool,
+    #[arg(
+        long,
+        global = true,
+        help = "Run as a read-only demo: refuse every request that is not GET, HEAD or OPTIONS and keep background work that changes data off [env: ASTRUM_DEMO] [default: off]"
+    )]
+    pub demo: bool,
     #[command(subcommand)]
     pub command: Option<Command>,
 }

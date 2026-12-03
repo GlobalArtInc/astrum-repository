@@ -32,6 +32,7 @@ export interface UiState {
   adminPasswordFile: string | null;
   oidcEnabled?: boolean;
   externalTokens?: boolean;
+  demo?: boolean;
   defaultRole?: { id: string; name: string } | null;
   nugetApiKeyRealm?: boolean;
   uiSettings?: { title: string; debugAllowed: boolean };

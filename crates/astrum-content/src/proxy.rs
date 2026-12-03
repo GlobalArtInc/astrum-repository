@@ -17,6 +17,8 @@ use crate::http::{self, Guard};
 use crate::store::{self, Asset, PutAsset};
 use crate::{ContentError, Ctx};
 
+pub const UPSTREAM_BLOCKED: &str = "This demo server does not fetch from remote repositories";
+
 const DEFAULT_MAX_AGE_MINUTES: i64 = 1440;
 const DEFAULT_NEGATIVE_MINUTES: i64 = 1440;
 const SSRF_REFRESH: Duration = Duration::from_secs(10);
@@ -353,6 +355,13 @@ pub async fn send_body(
     extra: &[(header::HeaderName, String)],
     body: Option<bytes::Bytes>,
 ) -> Result<Remote, ContentError> {
+    if ctx.content.upstream_blocked() {
+        tracing::debug!(
+            repository = ctx.name(),
+            "the remote is not asked while remotes are blocked"
+        );
+        return Err(ContentError::BadGateway(UPSTREAM_BLOCKED.to_owned()));
+    }
     if remote_blocked(ctx) {
         return Err(ContentError::BadGateway(format!(
             "the remote of {} is blocked",
@@ -490,6 +499,9 @@ fn max_age(ctx: &Ctx, freshness: Freshness) -> Option<chrono::Duration> {
 }
 
 pub fn is_fresh(ctx: &Ctx, asset: &Asset, freshness: Freshness) -> bool {
+    if ctx.content.upstream_blocked() {
+        return true;
+    }
     let Some(verified) = asset.last_verified_at else {
         return false;
     };

@@ -24,3 +24,4 @@ web/src/*/*/strings/*.json
 # Documentation site
 docs/.vitepress/cache/
 docs/.vitepress/dist/
+__pycache__/

@@ -59,6 +59,7 @@ tls_key = "/astrum-data/etc/tls/key.pem"
 | `web.dir` | `ASTRUM_WEB_DIR` | `--web-dir` | `/usr/share/astrum/web` | Directory of the built web interface |
 | `ldap.cache_ttl` | `ASTRUM_LDAP_CACHE_TTL` | | `5m` | How long LDAP users, their groups and successful sign-ins are cached; `90`, `90s`, `5m`, `2h`, `1d` or `0` |
 | `external_tokens` | `ASTRUM_EXTERNAL_TOKENS` | `--external-tokens` | `false` | Lets OpenID Connect and LDAP accounts hold [access tokens](authentication.md#access-tokens); `true`, `false`, `1`, `0`, `yes`, `no`, `on` or `off`. The flag turns it on |
+| `demo` | `ASTRUM_DEMO` | `--demo` | `false` | Runs the server as a read-only [demo](#demo-mode); `true`, `false`, `1`, `0`, `yes`, `no`, `on` or `off`. The flag turns it on |
 | `trusted_proxies` | `ASTRUM_TRUSTED_PROXIES` | `--trusted-proxies` | none | Addresses or CIDR ranges of the reverse proxies whose `X-Forwarded-For` is believed, see [trusted proxies](reverse-proxy.md#trusted-proxies); comma-separated in the variable and the option, a list in the file |
 | `connectors.tls_certificate` | `ASTRUM_CONNECTOR_TLS_CERTIFICATE` | | none | PEM certificate chain for Docker connectors with an HTTPS port |
 | `connectors.tls_key` | `ASTRUM_CONNECTOR_TLS_KEY` | | none | PEM private key for it; set both or neither |
@@ -67,6 +68,37 @@ tls_key = "/astrum-data/etc/tls/key.pem"
 **Settings → System → Nodes** and defaults to the host name.
 
 The database password never appears in logs or in error messages.
+
+## Demo mode
+
+Demo mode is for a public stand where visitors look around the web interface and read content but
+must not change anything. With `demo` on, the server answers `403` with a JSON message to every request
+whose method is not `GET`, `HEAD` or `OPTIONS`, whoever sends it and whatever rights the caller has, an
+administrator included. That refuses signing in with a password, MCP and OAuth, uploads and deletions in
+every format, and every change through the REST API. The only exception is the preview of a content
+selector expression, which reads and changes nothing.
+
+Reads still authenticate. Basic credentials on a `GET` work as usual, and so does OpenID Connect sign-in,
+so keep the OpenID Connect realm off on a public stand and give anonymous access the rights visitors
+should have. Package clients lose what travels by `POST`: the docker token exchange at `POST /v2/token`
+(an anonymous pull through `GET /v2/token` works), `git lfs` batch requests, `npm audit`, `buf`, the Open
+VSX search of VS Code, the Hugging Face `paths-info` call and the status calls of Turborepo and sccache.
+
+At start the server also leaves off the work it would do in the background: the task scheduler,
+notifications, replication and security scanning. A proxy repository does not fetch from its remote in
+demo mode: it serves what it already holds, a copy past its maximum age included, and answers `502` for
+the rest; a group skips such a member and answers `404` when no member has the file. Fill the caches
+before the switch goes on. The server still reaches out for the star count in the header (GitHub), for
+OpenID Connect and LDAP sign-ins, and for the certificate lookup of the truststore page.
+
+Demo mode does not make the server read-only underneath. Download counts are still kept, the server still
+records its own state, such as its node heartbeat and the free space of blob stores, and it still removes
+old download days and expired share links. A repository with a gate policy still scans a component on
+download, and failed sign-in attempts still reach the audit log, at a limited rate. To change data,
+restart the server without the switch.
+
+A blank `ASTRUM_DEMO` counts as unset, like every other variable. After starting a public stand check that
+`demo` is `true` in the answer of `GET /service/rest/internal/ui/state`.
 
 ## Data directory
 

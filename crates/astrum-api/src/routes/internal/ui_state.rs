@@ -36,6 +36,7 @@ struct UiState {
     admin_password_file: Option<String>,
     oidc_enabled: bool,
     external_tokens: bool,
+    demo: bool,
     default_role: Option<UiRole>,
     nuget_api_key_realm: bool,
     ui_settings: UiSettingsXo,
@@ -128,6 +129,7 @@ async fn ui_state(
     let may_see_password_file =
         restricted.is_none() && signed_in.is_none_or(|subject| subject.is_permitted(EVERYTHING));
     let admin_password_file = (may_see_password_file
+        && !state.demo()
         && tokio::fs::try_exists(&password_file).await.unwrap_or(false))
     .then(|| password_file.display().to_string());
     let (ui_settings, branding) = look(&state, &base_url).await;
@@ -147,6 +149,7 @@ async fn ui_state(
         admin_password_file,
         oidc_enabled: model.oidc.is_some() && model.realm_active(realm::OIDC),
         external_tokens: security.external_tokens_enabled(),
+        demo: state.demo(),
         default_role: signed_in
             .and_then(|_| model.effective_default_role())
             .and_then(|id| model.roles.get(id))
