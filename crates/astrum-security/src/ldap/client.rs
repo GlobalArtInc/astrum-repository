@@ -306,6 +306,7 @@ impl Connection {
     pub async fn simple_bind(&mut self, dn: &str, password: &str) -> Result<(), ClientError> {
         let id = self
             .send(LdapOp::BindRequest(LdapBindRequest {
+                version: 3,
                 dn: dn.to_owned(),
                 cred: LdapBindCred::Simple(password.to_owned()),
             }))
@@ -326,6 +327,7 @@ impl Connection {
     ) -> Result<(LdapResult, Option<Vec<u8>>), ClientError> {
         let id = self
             .send(LdapOp::BindRequest(LdapBindRequest {
+                version: 3,
                 dn: String::new(),
                 cred: LdapBindCred::SASL(SaslCredentials {
                     mechanism: mechanism.to_owned(),

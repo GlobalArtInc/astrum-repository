@@ -359,6 +359,9 @@ where
         let id = message.msgid;
         match message.op {
             LdapOp::BindRequest(request) => {
+                if request.version != 3 {
+                    return Next::Close;
+                }
                 shared.stats.binds.fetch_add(1, Ordering::SeqCst);
                 let (code, creds) = match request.cred {
                     LdapBindCred::Simple(password) => {
@@ -371,6 +374,10 @@ where
                         &credentials.mechanism,
                         &credentials.credentials,
                     ),
+                    LdapBindCred::Unsupported => {
+                        sasl = Sasl::None;
+                        (LdapResultCode::AuthMethodNotSupported, None)
+                    }
                 };
                 let reply = LdapOp::BindResponse(LdapBindResponse {
                     res: result(code),
