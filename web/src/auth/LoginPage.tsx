@@ -112,6 +112,7 @@ export function LoginPage() {
     return <Navigate to={returnTo} replace />;
   }
 
+  const demoVisitor = state.demo === true && anonymousAccess;
   const ready = username.trim() !== '' && password !== '';
   const canSubmit = methods ? mode !== 'passkey' && codeReady(mode, code) : ready;
   const lockedText = t('auth.secondStep.locked', { count: locked });
@@ -255,167 +256,176 @@ export function LoginPage() {
               <Heading as="h1" size="6" className={styles.title}>
                 {methods ? t('auth.secondStep.title') : t('auth.login.title')}
               </Heading>
-              <Text as="p" size="3" className={styles.subtitle}>
-                {methods
-                  ? mode === 'totp'
-                    ? t('auth.secondStep.totpHint')
-                    : mode === 'recovery'
-                      ? t('auth.secondStep.recoveryHint')
-                      : t('auth.secondStep.passkeyHint')
-                  : t('auth.login.subtitle')}
-              </Text>
+              {!demoVisitor && (
+                <Text as="p" size="3" className={styles.subtitle}>
+                  {methods
+                    ? mode === 'totp'
+                      ? t('auth.secondStep.totpHint')
+                      : mode === 'recovery'
+                        ? t('auth.secondStep.recoveryHint')
+                        : t('auth.secondStep.passkeyHint')
+                    : t('auth.login.subtitle')}
+                </Text>
+              )}
             </div>
-            <form className={styles.form} onSubmit={methods ? submitCode : submitPassword} noValidate>
-              {ended && !error && !methods && (
-                <Callout.Root color="amber" role="status">
-                  <Callout.Icon>
-                    <Info size={16} />
-                  </Callout.Icon>
-                  <Callout.Text>{t('auth.login.ended')}</Callout.Text>
-                </Callout.Root>
-              )}
-              {expired && (
-                <Callout.Root color="amber" role="status">
-                  <Callout.Icon>
-                    <Info size={16} />
-                  </Callout.Icon>
-                  <Callout.Text>{t('auth.login.secondStepExpired')}</Callout.Text>
-                </Callout.Root>
-              )}
-              {!methods && !error && <SsoFailure code={params.get('sso')} />}
-              {methods && mode !== 'passkey' && (
-                <div className={styles.field}>
-                  <label htmlFor={codeId} className={styles.label}>
-                    {mode === 'totp' ? t('auth.secondStep.codeLabel') : t('auth.secondStep.recoveryLabel')}
-                  </label>
-                  <TextField.Root
-                    ref={codeInput}
-                    id={codeId}
-                    size="3"
-                    className={styles.input}
-                    name="code"
-                    value={code}
-                    placeholder={
-                      mode === 'totp' ? t('auth.secondStep.codeLabel') : t('auth.secondStep.recoveryLabel')
-                    }
-                    inputMode={mode === 'totp' ? 'numeric' : 'text'}
-                    autoComplete={mode === 'totp' ? 'one-time-code' : 'off'}
-                    maxLength={CODE_MAX_LENGTH}
-                    autoFocus
-                    aria-describedby={message ? errorId : undefined}
-                    aria-invalid={message ? true : undefined}
-                    onChange={(event) => setCode(event.target.value)}
-                  />
-                </div>
-              )}
-              {!methods && (
-                <>
+            {demoVisitor && (
+              <Button asChild size="3" className={styles.submit}>
+                <Link to={returnTo}>{t('auth.login.anonymous')}</Link>
+              </Button>
+            )}
+            {!demoVisitor && (
+              <form className={styles.form} onSubmit={methods ? submitCode : submitPassword} noValidate>
+                {ended && !error && !methods && (
+                  <Callout.Root color="amber" role="status">
+                    <Callout.Icon>
+                      <Info size={16} />
+                    </Callout.Icon>
+                    <Callout.Text>{t('auth.login.ended')}</Callout.Text>
+                  </Callout.Root>
+                )}
+                {expired && (
+                  <Callout.Root color="amber" role="status">
+                    <Callout.Icon>
+                      <Info size={16} />
+                    </Callout.Icon>
+                    <Callout.Text>{t('auth.login.secondStepExpired')}</Callout.Text>
+                  </Callout.Root>
+                )}
+                {!methods && !error && <SsoFailure code={params.get('sso')} />}
+                {methods && mode !== 'passkey' && (
                   <div className={styles.field}>
-                    <label htmlFor={usernameId} className={styles.label}>
-                      {t('auth.login.username')}
+                    <label htmlFor={codeId} className={styles.label}>
+                      {mode === 'totp' ? t('auth.secondStep.codeLabel') : t('auth.secondStep.recoveryLabel')}
                     </label>
                     <TextField.Root
-                      ref={usernameInput}
-                      id={usernameId}
+                      ref={codeInput}
+                      id={codeId}
                       size="3"
                       className={styles.input}
-                      name="username"
-                      value={username}
-                      placeholder={t('auth.login.username')}
-                      autoComplete="username"
+                      name="code"
+                      value={code}
+                      placeholder={
+                        mode === 'totp' ? t('auth.secondStep.codeLabel') : t('auth.secondStep.recoveryLabel')
+                      }
+                      inputMode={mode === 'totp' ? 'numeric' : 'text'}
+                      autoComplete={mode === 'totp' ? 'one-time-code' : 'off'}
+                      maxLength={CODE_MAX_LENGTH}
                       autoFocus
-                      onChange={(event) => setUsername(event.target.value)}
-                    />
-                  </div>
-                  <div className={styles.field}>
-                    <label htmlFor={passwordId} className={styles.label}>
-                      {t('auth.login.password')}
-                    </label>
-                    <TextField.Root
-                      id={passwordId}
-                      size="3"
-                      type="password"
-                      className={styles.input}
-                      name="password"
-                      value={password}
-                      placeholder={t('auth.login.password')}
-                      autoComplete="current-password"
                       aria-describedby={message ? errorId : undefined}
                       aria-invalid={message ? true : undefined}
-                      onChange={(event) => setPassword(event.target.value)}
+                      onChange={(event) => setCode(event.target.value)}
                     />
                   </div>
-                </>
-              )}
-              {message && (
-                <div id={errorId} className={styles.error} role="alert">
-                  <CircleAlert size={16} aria-hidden="true" />
-                  <Text size="2">{message}</Text>
-                </div>
-              )}
-              {(!methods || mode !== 'passkey') && (
-                <Button
-                  type="submit"
-                  size="3"
-                  className={styles.submit}
-                  disabled={!canSubmit || locked > 0}
-                  loading={busy}
-                >
-                  {t('auth.login.submit')}
-                </Button>
-              )}
-              {methods?.includes('passkey') && (
-                <Button
-                  type="button"
-                  size="3"
-                  variant={mode === 'passkey' ? 'solid' : 'soft'}
-                  className={styles.submit}
-                  disabled={busy || locked > 0}
-                  onClick={() => void signInWithPasskey()}
-                >
-                  {t('auth.secondStep.usePasskey')}
-                </Button>
-              )}
-              {methods && (
-                <div className={styles.links}>
-                  {mode !== 'recovery' && methods.includes('recovery') && (
-                    <button
-                      type="button"
-                      className={styles.linkButton}
-                      onClick={() => switchMode('recovery')}
-                    >
-                      {t('auth.secondStep.useRecovery')}
+                )}
+                {!methods && (
+                  <>
+                    <div className={styles.field}>
+                      <label htmlFor={usernameId} className={styles.label}>
+                        {t('auth.login.username')}
+                      </label>
+                      <TextField.Root
+                        ref={usernameInput}
+                        id={usernameId}
+                        size="3"
+                        className={styles.input}
+                        name="username"
+                        value={username}
+                        placeholder={t('auth.login.username')}
+                        autoComplete="username"
+                        autoFocus
+                        onChange={(event) => setUsername(event.target.value)}
+                      />
+                    </div>
+                    <div className={styles.field}>
+                      <label htmlFor={passwordId} className={styles.label}>
+                        {t('auth.login.password')}
+                      </label>
+                      <TextField.Root
+                        id={passwordId}
+                        size="3"
+                        type="password"
+                        className={styles.input}
+                        name="password"
+                        value={password}
+                        placeholder={t('auth.login.password')}
+                        autoComplete="current-password"
+                        aria-describedby={message ? errorId : undefined}
+                        aria-invalid={message ? true : undefined}
+                        onChange={(event) => setPassword(event.target.value)}
+                      />
+                    </div>
+                  </>
+                )}
+                {message && (
+                  <div id={errorId} className={styles.error} role="alert">
+                    <CircleAlert size={16} aria-hidden="true" />
+                    <Text size="2">{message}</Text>
+                  </div>
+                )}
+                {(!methods || mode !== 'passkey') && (
+                  <Button
+                    type="submit"
+                    size="3"
+                    className={styles.submit}
+                    disabled={!canSubmit || locked > 0}
+                    loading={busy}
+                  >
+                    {t('auth.login.submit')}
+                  </Button>
+                )}
+                {methods?.includes('passkey') && (
+                  <Button
+                    type="button"
+                    size="3"
+                    variant={mode === 'passkey' ? 'solid' : 'soft'}
+                    className={styles.submit}
+                    disabled={busy || locked > 0}
+                    onClick={() => void signInWithPasskey()}
+                  >
+                    {t('auth.secondStep.usePasskey')}
+                  </Button>
+                )}
+                {methods && (
+                  <div className={styles.links}>
+                    {mode !== 'recovery' && methods.includes('recovery') && (
+                      <button
+                        type="button"
+                        className={styles.linkButton}
+                        onClick={() => switchMode('recovery')}
+                      >
+                        {t('auth.secondStep.useRecovery')}
+                      </button>
+                    )}
+                    {mode === 'recovery' && methods.includes('totp') && (
+                      <button type="button" className={styles.linkButton} onClick={() => switchMode('totp')}>
+                        {t('auth.secondStep.useApp')}
+                      </button>
+                    )}
+                    <button type="button" className={styles.linkButton} onClick={backToPassword}>
+                      {t('auth.secondStep.back')}
                     </button>
-                  )}
-                  {mode === 'recovery' && methods.includes('totp') && (
-                    <button type="button" className={styles.linkButton} onClick={() => switchMode('totp')}>
-                      {t('auth.secondStep.useApp')}
-                    </button>
-                  )}
-                  <button type="button" className={styles.linkButton} onClick={backToPassword}>
-                    {t('auth.secondStep.back')}
-                  </button>
-                </div>
-              )}
-              {!methods && state.oidcEnabled && <SsoButton returnTo={returnTo} />}
-              {!methods && state.adminPasswordFile && (
-                <Callout.Root color="gray" variant="surface">
-                  <Callout.Icon>
-                    <Info size={16} />
-                  </Callout.Icon>
-                  <Callout.Text>
-                    {t.rich('auth.login.adminPassword', {
-                      path: (
-                        <span key="path" className={styles.path}>
-                          {state.adminPasswordFile}
-                        </span>
-                      ),
-                    })}
-                  </Callout.Text>
-                </Callout.Root>
-              )}
-            </form>
-            {anonymousAccess && (
+                  </div>
+                )}
+                {!methods && state.oidcEnabled && <SsoButton returnTo={returnTo} />}
+                {!methods && state.adminPasswordFile && (
+                  <Callout.Root color="gray" variant="surface">
+                    <Callout.Icon>
+                      <Info size={16} />
+                    </Callout.Icon>
+                    <Callout.Text>
+                      {t.rich('auth.login.adminPassword', {
+                        path: (
+                          <span key="path" className={styles.path}>
+                            {state.adminPasswordFile}
+                          </span>
+                        ),
+                      })}
+                    </Callout.Text>
+                  </Callout.Root>
+                )}
+              </form>
+            )}
+            {!demoVisitor && anonymousAccess && (
               <div className={styles.alternative}>
                 <Link to={returnTo} className={styles.anonymous}>
                   {t('auth.login.anonymous')}
