@@ -10,7 +10,7 @@ use serde::Serialize;
 
 use super::access::{Flags, Sql, anonymous_reads, survey};
 use super::{UI, time};
-use crate::routes::repositories::BaseUrl;
+use crate::routes::repositories::{BaseUrl, shown_remote_url};
 use crate::{ApiError, AppState, Caller};
 
 pub fn routes() -> Router<AppState> {
@@ -148,11 +148,7 @@ async fn list(
                 url: repository.url(&base.0),
                 online: repository.online,
                 blob_store_name: repository.blob_store().map(str::to_owned),
-                remote_url: repository
-                    .attributes
-                    .proxy
-                    .as_ref()
-                    .and_then(|proxy| proxy.remote_url.clone()),
+                remote_url: shown_remote_url(repository, seen.flags.admin),
                 distribution: repository
                     .attributes
                     .apt
