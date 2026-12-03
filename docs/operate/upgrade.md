@@ -31,6 +31,29 @@ Stop the server, restore the backup taken in step 2 and start the previous versi
 
 ## Upgrade notes
 
+### 3.1.0
+
+The update needs no steps of its own, but it is the largest since 3.0, and the schema change is one-way:
+the server applies 27 migrations at start, so [back up](backup-restore.md) the database first. The
+release brings replication, promotion between repositories, two-factor sign-in with passkeys, repository
+quotas and usage history, vulnerability and image scanning, customers with expiring tokens and share
+links, more formats, and the read-only [demo mode](../configure/runtime.md#demo-mode). What can change
+on an existing installation:
+
+- Failed Basic sign-ins are counted after the credential check, at most 64 checks of one user from one
+  address run at once, and the block starts after 73 failures.
+- Docker tags that exist already are not scanned by the update itself. Run the task `scan.repository`
+  once; see [image scanning](../repositories/image-scanning.md).
+- Notification channels get four new events (promoted, vulnerability found, download blocked, cooldown
+  released). A channel that you create from now on has the three security and cooldown ones off.
+- Alerts about the fill forecast of blob stores start by themselves, looking 14 days ahead; the setting
+  `forecastDays` set to 0 turns them off, see [monitoring](monitoring.md).
+- Requests with doubled slashes or dot segments in the path are judged by the routing rules on the path
+  the server serves, not on the one that was typed, and accounts of an identity provider no longer act
+  as local users of the same name.
+- Accounts of OpenID Connect and LDAP can hold personal access tokens only when the server option
+  `external_tokens` is on; it is off by default.
+
 ### 3.0.4
 
 The update needs no steps of its own and does not change the database. The header of the web interface
