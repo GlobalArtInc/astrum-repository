@@ -99,8 +99,8 @@ http-body-util = "0.1"
 httpdate = "1"
 hyper-util = { version = "0.1", features = ["server-auto", "service", "tokio"] }
 infer = "0.19"
-ldap3_lber = "=0.8.1"
-ldap3_proto = "0.8.1"
+ldap3_lber = "=0.9.0"
+ldap3_proto = "0.9.0"
 lzma-rs = "0.3"
 md-5 = "0.10"
 migrator = { package = "sqlmig", version = "0.2.1" }
