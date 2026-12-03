@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 use flate2::Compression;
 use flate2::write::GzEncoder;
 use prost::Message;
-use rsa::RsaPrivateKey;
+use rsa::PrivateKey;
 use rsa::pkcs1v15::{Signature, VerifyingKey};
 use rsa::pkcs8::{DecodePublicKey, EncodePrivateKey, LineEnding};
 use rsa::signature::Verifier;
@@ -209,10 +209,10 @@ pub fn signed(key: &RegistryKey, message: &impl Message) -> Vec<u8> {
     key.sign(message.encode_to_vec())
 }
 
-pub fn rsa_key() -> RsaPrivateKey {
-    static KEY: OnceLock<RsaPrivateKey> = OnceLock::new();
+pub fn rsa_key() -> PrivateKey {
+    static KEY: OnceLock<PrivateKey> = OnceLock::new();
     KEY.get_or_init(|| {
-        RsaPrivateKey::new(&mut rand_core06::OsRng, 2048).expect("a test key can be generated")
+        PrivateKey::new(&mut getrandom::SysRng, 2048).expect("a test key can be generated")
     })
     .clone()
 }
@@ -226,7 +226,7 @@ pub fn private_key_pem() -> String {
 
 pub fn verified(resource: &[u8], public_key_pem: &str) -> Option<Vec<u8>> {
     let signed = proto::open(resource).ok()?;
-    let public = rsa::RsaPublicKey::from_public_key_pem(public_key_pem).ok()?;
+    let public = rsa::PublicKey::from_public_key_pem(public_key_pem).ok()?;
     let signature = Signature::try_from(signed.signature.as_deref()?).ok()?;
     VerifyingKey::<Sha512>::new(public)
         .verify(&signed.payload, &signature)
