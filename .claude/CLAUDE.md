@@ -10,7 +10,7 @@ removed on 2026-10-20 (find it with `git log --diff-filter=D --oneline -- .claud
 repository is public: never commit secrets.
 
 ## State
-- The server is version `3.0.4` in `Cargo.toml` (tag `v3.0.4`, 2026-10-26); the first release of the Rust line was
+- The server is version `3.1.0` in `Cargo.toml` (tag `v3.1.0`, 2026-12-03); the first release of the Rust line was
   3.0.1 (tag `v3.0.1`, 2026-10-22;
   the Java line was 2.x, its tags `v3.96.4-*` are older and unrelated). It serves the 23 formats
   of the Java server: alpine, apt, cargo, cocoapods, composer, conan, conda, docker (with OCI Distribution 1.1),
@@ -93,6 +93,13 @@ repository is public: never commit secrets.
   `prod1-astrum1` (rootless podman of the user `podman`, port 8082, data `/opt/astrum-next/data`, database
   `astrum-next` on `prod1-dbms1`); the infra role still names the Rust server `astrum-next`. The test host
   next.astrum.globalart.hu is gone (gitops c186d87).
+- Demo stand since 2026-12-03: https://demo.astrum.globalart.hu is `astrum-demo` on `prod1-astrum1` (port 8084, data
+  `/opt/astrum-demo`, its own database `astrum-demo`, gitops `demo.yaml`), started with `demo = true` in `astrum.toml`
+  (`crates/astrum-api/src/demo.rs`, `docs/configure/runtime.md`): every request that is not GET, HEAD or OPTIONS answers
+  403, and anonymous visitors hold only the role `demo-viewer`, built by `tools/demo-data/seed.py` from an allow-list of
+  read privileges. The seed runs once from the infra role (pinned by URL and sha256 in `group_vars/astrum/static.yml`,
+  a new `astrum_demo_generation` seeds again) and has to run before demo mode is on. Nobody can sign in there: the
+  admin password of the first start is read once by the seed and deleted.
 - The Java server still runs on `prod1-astrum1` (`astrum.service`, port 8081, image
   `20261018044844-0da8ef5`, data `/opt/astrum/data`, database `astrum-repository`) as the rollback target,
   frozen at the state of the switch: writes after 06:02 exist only in the Rust server. The rollback (gitops
