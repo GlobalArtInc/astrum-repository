@@ -172,7 +172,8 @@ fn pbkdf2<M: Mac + hmac::digest::KeyInit + Clone>(
     iterations: u32,
     out: &mut [u8],
 ) {
-    let prf = <M as Mac>::new_from_slice(password).expect("HMAC takes a key of any length");
+    let prf = <M as hmac::digest::KeyInit>::new_from_slice(password)
+        .expect("HMAC takes a key of any length");
     for (index, chunk) in out.chunks_mut(M::output_size()).enumerate() {
         let mut mac = prf.clone();
         mac.update(salt);

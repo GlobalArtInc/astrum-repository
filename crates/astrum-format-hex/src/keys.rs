@@ -12,7 +12,7 @@ use rsa::pkcs8::{
 };
 use rsa::signature::{SignatureEncoding, Signer, Verifier};
 use rsa::traits::PublicKeyParts;
-use rsa::{RsaPrivateKey, RsaPublicKey};
+use rsa::{PrivateKey, PublicKey};
 use sha2::{Digest, Sha256, Sha512};
 
 use crate::proto;
@@ -60,21 +60,21 @@ fn ssh_string(out: &mut Vec<u8>, data: &[u8]) {
     out.extend_from_slice(data);
 }
 
-pub fn fingerprint(public: &RsaPublicKey) -> String {
+pub fn fingerprint(public: &PublicKey) -> String {
     let mut blob = Vec::new();
     ssh_string(&mut blob, b"ssh-rsa");
-    ssh_string(&mut blob, &mpint(&public.e().to_bytes_be()));
-    ssh_string(&mut blob, &mpint(&public.n().to_bytes_be()));
+    ssh_string(&mut blob, &mpint(&public.e_bytes()));
+    ssh_string(&mut blob, &mpint(&public.n_bytes()));
     format!("SHA256:{}", STANDARD_NO_PAD.encode(Sha256::digest(&blob)))
 }
 
-pub fn public_key_of(pem: &str) -> Option<RsaPublicKey> {
-    RsaPublicKey::from_public_key_pem(pem.trim())
+pub fn public_key_of(pem: &str) -> Option<PublicKey> {
+    PublicKey::from_public_key_pem(pem.trim())
         .ok()
         .or_else(|| rsa::pkcs1::DecodeRsaPublicKey::from_pkcs1_pem(pem.trim()).ok())
 }
 
-pub fn verify(public: &RsaPublicKey, resource: &[u8]) -> Option<Vec<u8>> {
+pub fn verify(public: &PublicKey, resource: &[u8]) -> Option<Vec<u8>> {
     let signed = proto::open(resource).ok()?;
     let signature = Signature::try_from(signed.signature.as_deref()?).ok()?;
     VerifyingKey::<Sha512>::new(public.clone())
@@ -85,13 +85,13 @@ pub fn verify(public: &RsaPublicKey, resource: &[u8]) -> Option<Vec<u8>> {
 
 impl RegistryKey {
     pub fn read(pem: &str) -> Result<RegistryKey, KeyError> {
-        let private = RsaPrivateKey::from_pkcs8_pem(pem.trim())
-            .or_else(|_| RsaPrivateKey::from_pkcs1_pem(pem.trim()))
+        let private = PrivateKey::from_pkcs8_pem(pem.trim())
+            .or_else(|_| PrivateKey::from_pkcs1_pem(pem.trim()))
             .map_err(|_| KeyError::NotRsa)?;
         RegistryKey::new(private)
     }
 
-    pub fn new(private: RsaPrivateKey) -> Result<RegistryKey, KeyError> {
+    pub fn new(private: PrivateKey) -> Result<RegistryKey, KeyError> {
         let public = private.to_public_key();
         let public_key = public
             .to_public_key_pem(LineEnding::LF)
@@ -104,7 +104,7 @@ impl RegistryKey {
     }
 
     pub fn generate() -> Result<String, KeyError> {
-        let private = RsaPrivateKey::new(&mut rand_core06::OsRng, KEY_BITS)
+        let private = PrivateKey::new(&mut getrandom::SysRng, KEY_BITS)
             .map_err(|error| KeyError::Encode(error.to_string()))?;
         Ok(private
             .to_pkcs8_pem(LineEnding::LF)

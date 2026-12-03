@@ -5,7 +5,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use bytes::BytesMut;
 use futures_util::{SinkExt, StreamExt};
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use ldap3_lber::common::TagClass;
 use ldap3_lber::structure::{PL, StructureTag};
 use ldap3_proto::LdapCodec;

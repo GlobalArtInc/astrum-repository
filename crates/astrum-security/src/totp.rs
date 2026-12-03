@@ -1,4 +1,4 @@
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use rand::TryRngCore;
 use rand::rngs::OsRng;
@@ -93,7 +93,7 @@ thread_local! {
 fn truncated(secret: &TotpSecret, step: u64) -> u32 {
     #[cfg(test)]
     HMAC_CALLS.with(|calls| calls.set(calls.get() + 1));
-    let mut mac = <Hmac<Sha1> as Mac>::new_from_slice(&secret.bytes)
+    let mut mac = <Hmac<Sha1> as KeyInit>::new_from_slice(&secret.bytes)
         .expect("HMAC accepts keys of any length");
     mac.update(&step.to_be_bytes());
     let digest = mac.finalize().into_bytes();

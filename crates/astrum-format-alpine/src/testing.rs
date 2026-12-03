@@ -1,6 +1,6 @@
 use std::sync::OnceLock;
 
-use rsa::RsaPrivateKey;
+use rsa::PrivateKey;
 use rsa::pkcs8::EncodePrivateKey;
 use sha2::{Digest, Sha256};
 
@@ -37,10 +37,10 @@ pub struct Built {
     pub data: Vec<u8>,
 }
 
-pub fn rsa_key() -> RsaPrivateKey {
-    static KEY: OnceLock<RsaPrivateKey> = OnceLock::new();
+pub fn rsa_key() -> PrivateKey {
+    static KEY: OnceLock<PrivateKey> = OnceLock::new();
     KEY.get_or_init(|| {
-        RsaPrivateKey::new(&mut rand_core06::OsRng, 1024).expect("a test key can be generated")
+        PrivateKey::new(&mut getrandom::SysRng, 1024).expect("a test key can be generated")
     })
     .clone()
 }
@@ -124,7 +124,7 @@ pub fn verify_index(file: &[u8], key_name: &str, public_key: &str) -> bool {
     let Ok(split) = archive::split(file, 1 << 30) else {
         return false;
     };
-    let Ok(public) = rsa::RsaPublicKey::from_public_key_pem(public_key) else {
+    let Ok(public) = rsa::PublicKey::from_public_key_pem(public_key) else {
         return false;
     };
     let Ok(signature) = Signature::try_from(signature.as_slice()) else {

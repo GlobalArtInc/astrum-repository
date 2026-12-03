@@ -209,10 +209,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3c3610892ee6e0cbce8ae2700349fcf8f98adb0dbfbee85aec3c9179d29cc072"
 dependencies = [
  "base64ct",
- "blake2",
+ "blake2 0.10.6",
  "cpufeatures 0.2.17",
- "password-hash",
+ "password-hash 0.5.0",
  "zeroize",
+]
+
+[[package]]
+name = "argon2"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "134c52ddac6d63c576bef8168db10c83c49c26444ecbc68060fef078925a901c"
+dependencies = [
+ "base64ct",
+ "blake2 0.11.0",
+ "cpufeatures 0.3.1",
+ "password-hash 0.6.1",
 ]
 
 [[package]]
@@ -336,7 +348,7 @@ dependencies = [
  "futures-util",
  "hex",
  "http-body-util",
- "md-5 0.10.6",
+ "md-5 0.11.0",
  "p256 0.13.2",
  "percent-encoding",
  "prost",
@@ -348,8 +360,8 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_norway",
- "sha1 0.10.7",
- "sha2 0.10.9",
+ "sha1 0.11.0",
+ "sha2 0.11.0",
  "subtle",
  "tar",
  "tempfile",
@@ -378,14 +390,14 @@ dependencies = [
  "chrono",
  "futures-util",
  "hex",
- "md-5 0.10.6",
+ "md-5 0.11.0",
  "reqwest",
  "rustix",
  "sea-orm",
  "serde",
  "serde_json",
- "sha1 0.10.7",
- "sha2 0.10.9",
+ "sha1 0.11.0",
+ "sha2 0.11.0",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -446,7 +458,7 @@ dependencies = [
  "sea-orm",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.0",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -476,7 +488,7 @@ dependencies = [
 name = "astrum-format-alpine"
 version = "3.0.4"
 dependencies = [
- "aes 0.8.4",
+ "aes 0.9.4",
  "astrum-blob",
  "astrum-content",
  "astrum-db",
@@ -487,18 +499,18 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "chrono",
- "des",
+ "des 0.9.0",
  "flate2",
  "futures-util",
+ "getrandom 0.4.3",
  "hex",
- "hmac 0.12.1",
- "md-5 0.10.6",
- "rand_core 0.6.4",
- "rsa 0.9.10",
+ "hmac 0.13.0",
+ "md-5 0.11.0",
+ "rsa 0.10.0",
  "sea-orm",
  "serde_json",
- "sha1 0.10.7",
- "sha2 0.10.9",
+ "sha1 0.11.0",
+ "sha2 0.11.0",
  "tar",
  "tempfile",
  "thiserror 2.0.21",
@@ -555,7 +567,7 @@ dependencies = [
  "futures-util",
  "hex",
  "lzma-rs",
- "md-5 0.10.6",
+ "md-5 0.11.0",
  "multer",
  "percent-encoding",
  "pgp",
@@ -563,8 +575,8 @@ dependencies = [
  "ruzstd",
  "sea-orm",
  "serde_json",
- "sha1 0.10.7",
- "sha2 0.10.9",
+ "sha1 0.11.0",
+ "sha2 0.11.0",
  "tar",
  "thiserror 2.0.21",
  "tokio",
@@ -586,7 +598,7 @@ dependencies = [
  "hex",
  "sea-orm",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.0",
  "tokio",
  "tracing",
  "url",
@@ -622,7 +634,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.0",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -648,7 +660,7 @@ dependencies = [
  "multer",
  "sea-orm",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.0",
  "tar",
  "tempfile",
  "thiserror 2.0.21",
@@ -672,7 +684,7 @@ dependencies = [
  "sea-orm",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.0",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -689,11 +701,11 @@ dependencies = [
  "axum",
  "futures-util",
  "hex",
- "md-5 0.10.6",
+ "md-5 0.11.0",
  "percent-encoding",
  "serde_json",
  "serde_norway",
- "sha2 0.10.9",
+ "sha2 0.11.0",
  "tokio",
  "tracing",
  "url",
@@ -716,7 +728,7 @@ dependencies = [
  "hex",
  "sea-orm",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.0",
  "tokio",
  "tracing",
  "url",
@@ -761,7 +773,7 @@ dependencies = [
  "sea-orm",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.0",
  "tar",
  "tempfile",
  "thiserror 2.0.21",
@@ -797,7 +809,7 @@ dependencies = [
  "sea-orm",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.0",
  "tar",
  "tokio",
  "tracing",
@@ -898,7 +910,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_norway",
- "sha2 0.10.9",
+ "sha2 0.11.0",
  "tar",
  "thiserror 2.0.21",
  "tokio",
@@ -924,14 +936,14 @@ dependencies = [
  "chrono",
  "flate2",
  "futures-util",
+ "getrandom 0.4.3",
  "hex",
  "prost",
- "rand_core 0.6.4",
- "rsa 0.9.10",
+ "rsa 0.10.0",
  "sea-orm",
  "semver",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.0",
  "tar",
  "thiserror 2.0.21",
  "tokio",
@@ -993,7 +1005,7 @@ dependencies = [
  "sea-orm",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.0",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -1018,7 +1030,7 @@ dependencies = [
  "sea-orm",
  "semver",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.0",
  "tar",
  "tempfile",
  "tokio",
@@ -1046,12 +1058,12 @@ dependencies = [
  "hex",
  "http-body-util",
  "httpdate",
- "md-5 0.10.6",
+ "md-5 0.11.0",
  "quick-xml",
  "sea-orm",
  "serde_json",
- "sha1 0.10.7",
- "sha2 0.10.9",
+ "sha1 0.11.0",
+ "sha2 0.11.0",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -1078,7 +1090,7 @@ dependencies = [
  "lzma-rs",
  "sea-orm",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.0",
  "tokio",
  "tracing",
 ]
@@ -1106,8 +1118,8 @@ dependencies = [
  "sea-orm",
  "semver",
  "serde_json",
- "sha1 0.10.7",
- "sha2 0.10.9",
+ "sha1 0.11.0",
+ "sha2 0.11.0",
  "tar",
  "tokio",
  "tracing",
@@ -1169,7 +1181,7 @@ dependencies = [
  "hex",
  "sea-orm",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.0",
  "tar",
  "tempfile",
  "tokio",
@@ -1200,7 +1212,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.0",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -1254,7 +1266,7 @@ dependencies = [
  "ruzstd",
  "sea-orm",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.0",
  "tar",
  "tempfile",
  "thiserror 2.0.21",
@@ -1282,7 +1294,7 @@ dependencies = [
  "sea-orm",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.0",
  "sha3",
  "tokio",
  "tracing",
@@ -1311,7 +1323,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_norway",
- "sha2 0.10.9",
+ "sha2 0.11.0",
  "tar",
  "thiserror 2.0.21",
  "tokio",
@@ -1362,12 +1374,12 @@ dependencies = [
  "flate2",
  "futures-util",
  "hex",
- "md-5 0.10.6",
+ "md-5 0.11.0",
  "multer",
  "percent-encoding",
  "sea-orm",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.0",
  "tar",
  "thiserror 2.0.21",
  "tokio",
@@ -1395,7 +1407,7 @@ dependencies = [
  "lzma-rs",
  "sea-orm",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.0",
  "tar",
  "tokio",
  "tracing",
@@ -1429,7 +1441,7 @@ dependencies = [
  "flate2",
  "futures-util",
  "hex",
- "md-5 0.10.6",
+ "md-5 0.11.0",
  "regex",
  "sea-orm",
  "serde_json",
@@ -1501,7 +1513,7 @@ dependencies = [
  "flate2",
  "futures-util",
  "hex",
- "hmac 0.12.1",
+ "hmac 0.13.0",
  "pgp",
  "rand 0.9.5",
  "rand_core 0.6.4",
@@ -1509,7 +1521,7 @@ dependencies = [
  "sea-orm",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.0",
  "subtle",
  "tar",
  "tokio",
@@ -1544,7 +1556,7 @@ dependencies = [
  "hex",
  "sea-orm",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.0",
  "tokio",
  "tracing",
  "url",
@@ -1574,7 +1586,7 @@ dependencies = [
  "ruzstd",
  "sea-orm",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.0",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -1636,13 +1648,13 @@ dependencies = [
  "async-trait",
  "chrono",
  "hex",
- "hmac 0.12.1",
+ "hmac 0.13.0",
  "percent-encoding",
  "reqwest",
  "sea-orm",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.0",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -1665,7 +1677,7 @@ dependencies = [
  "sea-orm",
  "serde",
  "serde_json",
- "sha1 0.10.7",
+ "sha1 0.11.0",
  "thiserror 2.0.21",
  "tokio",
  "tokio-rustls",
@@ -1686,7 +1698,7 @@ dependencies = [
  "sea-orm",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.0",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -1784,16 +1796,16 @@ name = "astrum-security"
 version = "3.0.4"
 dependencies = [
  "aes-gcm 0.10.3",
- "argon2",
+ "argon2 0.5.3",
  "astrum-db",
  "astrum-repo",
  "astrum-testkit",
  "base64 0.22.1",
  "chrono",
  "futures-util",
- "hmac 0.12.1",
+ "hmac 0.13.0",
  "ldap3_proto",
- "md-5 0.10.6",
+ "md-5 0.11.0",
  "p256 0.13.2",
  "percent-encoding",
  "qrcode",
@@ -1807,8 +1819,8 @@ dependencies = [
  "sea-orm",
  "serde",
  "serde_json",
- "sha1 0.10.7",
- "sha2 0.10.9",
+ "sha1 0.11.0",
+ "sha2 0.11.0",
  "subtle",
  "tempfile",
  "thiserror 2.0.21",
@@ -1914,7 +1926,7 @@ dependencies = [
  "ring",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.0",
  "x509-parser",
 ]
 
@@ -1955,11 +1967,11 @@ dependencies = [
  "base64 0.22.1",
  "bytes",
  "futures-util",
- "hmac 0.12.1",
+ "hmac 0.13.0",
  "hyper-util",
  "ldap3_lber",
  "ldap3_proto",
- "md-5 0.10.6",
+ "md-5 0.11.0",
  "rand 0.9.5",
  "rcgen",
  "ring",
@@ -1968,8 +1980,8 @@ dependencies = [
  "s3s-fs",
  "sea-orm",
  "serde_json",
- "sha1 0.10.7",
- "sha2 0.10.9",
+ "sha1 0.11.0",
+ "sha2 0.11.0",
  "tempfile",
  "tokio",
  "tokio-rustls",
@@ -2618,6 +2630,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "blake2"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5b5d4d889834ee8ecfc0f8426ad30faf7cdcb10f741a8e6d7224d95325479f6f"
+dependencies = [
+ "digest 0.11.3",
+]
+
+[[package]]
 name = "block-buffer"
 version = "0.10.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2633,6 +2654,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d2f6c7dbe95a6ed67ad9f18e57daf93a2f034c524b99fd2b76d18fdfeb6660aa"
 dependencies = [
  "hybrid-array",
+ "zeroize",
 ]
 
 [[package]]
@@ -3123,14 +3145,14 @@ dependencies = [
 
 [[package]]
 name = "crypto-glue"
-version = "0.2.2"
+version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a2199036d1ea8b42f94ec872d69dc641ec8b603ef12f9da7874cf8bfef419cb7"
+checksum = "57d90fe73514cb72a4ad8568a184472dfb4c2ffa65409a8e85720b83202cec83"
 dependencies = [
  "aes 0.9.4",
  "aes-gcm 0.11.1",
  "aes-kw 0.3.1",
- "argon2",
+ "argon2 0.6.0",
  "base64 0.23.1",
  "cbc",
  "cipher 0.5.2",
@@ -3153,7 +3175,7 @@ dependencies = [
  "pbkdf2",
  "pkcs8 0.11.0",
  "rand 0.10.3",
- "rsa 0.10.0-rc.19",
+ "rsa 0.10.0",
  "sec1 0.8.1",
  "serde",
  "sha1 0.11.0",
@@ -3163,6 +3185,7 @@ dependencies = [
  "subtle",
  "tracing",
  "uuid",
+ "wasm-bindgen",
  "x509-cert",
  "zeroize",
 ]
@@ -3495,6 +3518,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "des"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "916a94e407b54f9034d71dd748234cd1e516ced6284009906ae246f177eafe5a"
+dependencies = [
+ "cipher 0.5.2",
+]
+
+[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3516,6 +3548,7 @@ dependencies = [
  "const-oid 0.10.2",
  "crypto-common 0.2.2",
  "ctutils",
+ "zeroize",
 ]
 
 [[package]]
@@ -5260,6 +5293,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "password-hash"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aab41826031698d6ffcd9cff78ef56ef998e39dc7e5067cdfebe373842d4723b"
+dependencies = [
+ "getrandom 0.4.3",
+ "phc",
+]
+
+[[package]]
 name = "path-absolutize"
 version = "4.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5355,7 +5398,7 @@ dependencies = [
  "aes 0.8.4",
  "aes-gcm 0.10.3",
  "aes-kw 0.2.1",
- "argon2",
+ "argon2 0.5.3",
  "base64 0.21.7",
  "bitfields",
  "block-padding 0.3.3",
@@ -5373,7 +5416,7 @@ dependencies = [
  "cx448",
  "derive_builder",
  "derive_more",
- "des",
+ "des 0.8.1",
  "digest 0.10.7",
  "dsa",
  "eax",
@@ -5421,6 +5464,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3673cba5b9a124916096a423b806a9f29620972c6c97b08db5f2053e9428b481"
 dependencies = [
  "serde",
+]
+
+[[package]]
+name = "phc"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "44dc769b75f93afdddd8c7fa12d685292ddeff1e66f7f0f3a234cf1818afe892"
+dependencies = [
+ "base64ct",
+ "ctutils",
+ "getrandom 0.4.3",
 ]
 
 [[package]]
@@ -6063,14 +6117,16 @@ dependencies = [
 
 [[package]]
 name = "rsa"
-version = "0.10.0-rc.19"
+version = "0.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "33405e321e16ef941ca66e254f6904c3aafd3c7ff001fb88bf11c73eb75c2b85"
+checksum = "23e77fd77e0dea28b3011fd62d15445b7de7959333b0276d930e03be0f755699"
 dependencies = [
  "const-oid 0.10.2",
  "crypto-bigint 0.7.11",
+ "crypto-common 0.2.2",
  "crypto-primes",
  "digest 0.11.3",
+ "hmac 0.13.0",
  "pkcs1 0.8.0",
  "pkcs8 0.11.0",
  "rand_core 0.10.1",

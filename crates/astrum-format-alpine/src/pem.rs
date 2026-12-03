@@ -1,8 +1,8 @@
-use aes::cipher::{BlockDecrypt, BlockEncrypt, KeyInit, generic_array::GenericArray};
+use aes::cipher::{BlockCipherDecrypt, BlockCipherEncrypt, KeyInit};
 use base64::Engine;
 use hmac::{Hmac, Mac};
 use md5::Md5;
-use rsa::RsaPrivateKey;
+use rsa::PrivateKey;
 use rsa::pkcs1::DecodeRsaPrivateKey;
 use rsa::pkcs8::DecodePrivateKey;
 use sha1::Sha1;
@@ -276,7 +276,11 @@ fn derive(prf: Prf, password: &[u8], salt: &[u8], rounds: u64, length: usize) ->
     key
 }
 
-fn cbc_decrypt<C: BlockDecrypt + KeyInit>(key: &[u8], iv: &[u8], data: &[u8]) -> Option<Vec<u8>> {
+fn cbc_decrypt<C: BlockCipherDecrypt + KeyInit>(
+    key: &[u8],
+    iv: &[u8],
+    data: &[u8],
+) -> Option<Vec<u8>> {
     let cipher = C::new_from_slice(key).ok()?;
     let size = C::block_size();
     if data.is_empty() || !data.len().is_multiple_of(size) || iv.len() != size {
@@ -285,7 +289,7 @@ fn cbc_decrypt<C: BlockDecrypt + KeyInit>(key: &[u8], iv: &[u8], data: &[u8]) ->
     let mut previous = iv.to_vec();
     let mut plain = Vec::with_capacity(data.len());
     for chunk in data.chunks(size) {
-        let mut block = GenericArray::clone_from_slice(chunk);
+        let mut block = aes::cipher::Block::<C>::try_from(chunk).ok()?;
         cipher.decrypt_block(&mut block);
         plain.extend(block.iter().zip(previous.iter()).map(|(a, b)| a ^ b));
         previous = chunk.to_vec();
@@ -303,7 +307,7 @@ fn cbc_decrypt<C: BlockDecrypt + KeyInit>(key: &[u8], iv: &[u8], data: &[u8]) ->
     Some(plain)
 }
 
-fn cbc_encrypt<C: BlockEncrypt + KeyInit>(key: &[u8], iv: &[u8], data: &[u8]) -> Vec<u8> {
+fn cbc_encrypt<C: BlockCipherEncrypt + KeyInit>(key: &[u8], iv: &[u8], data: &[u8]) -> Vec<u8> {
     let cipher = C::new_from_slice(key).expect("the key has the length of the cipher");
     let size = C::block_size();
     let pad = size - data.len() % size;
@@ -317,7 +321,8 @@ fn cbc_encrypt<C: BlockEncrypt + KeyInit>(key: &[u8], iv: &[u8], data: &[u8]) ->
             .zip(previous.iter())
             .map(|(a, b)| a ^ b)
             .collect();
-        let mut block = GenericArray::clone_from_slice(&mixed);
+        let mut block = aes::cipher::Block::<C>::try_from(mixed.as_slice())
+            .expect("a padded chunk is one block");
         cipher.encrypt_block(&mut block);
         out.extend_from_slice(&block);
         previous = block.to_vec();
@@ -379,18 +384,18 @@ fn legacy(block: &Block, passphrase: Option<&str>) -> Result<Option<Vec<u8>>, Ke
         .ok_or(KeyError::WrongPassphrase)
 }
 
-pub fn private_key(text: &str, passphrase: Option<&str>) -> Result<RsaPrivateKey, KeyError> {
+pub fn private_key(text: &str, passphrase: Option<&str>) -> Result<PrivateKey, KeyError> {
     let block = block(text)?;
     match block.label.as_str() {
         "RSA PRIVATE KEY" => {
             let decrypted = legacy(&block, passphrase)?;
             let der = decrypted.as_deref().unwrap_or(&block.der);
-            RsaPrivateKey::from_pkcs1_der(der).map_err(|_| match decrypted {
+            PrivateKey::from_pkcs1_der(der).map_err(|_| match decrypted {
                 Some(_) => KeyError::WrongPassphrase,
                 None => KeyError::NotPem,
             })
         }
-        "PRIVATE KEY" => RsaPrivateKey::from_pkcs8_der(&block.der).map_err(|_| KeyError::NotRsa),
+        "PRIVATE KEY" => PrivateKey::from_pkcs8_der(&block.der).map_err(|_| KeyError::NotRsa),
         "ENCRYPTED PRIVATE KEY" => {
             let info = encrypted_info(&block.der)?;
             let passphrase = passphrase
@@ -405,7 +410,7 @@ pub fn private_key(text: &str, passphrase: Option<&str>) -> Result<RsaPrivateKey
             );
             let plain = decrypt(info.cipher, &key, &info.iv, &info.data)
                 .ok_or(KeyError::WrongPassphrase)?;
-            RsaPrivateKey::from_pkcs8_der(&plain).map_err(|_| {
+            PrivateKey::from_pkcs8_der(&plain).map_err(|_| {
                 match expect(&plain, SEQUENCE).is_some_and(|(_, rest)| rest.is_empty()) {
                     true => KeyError::NotRsa,
                     false => KeyError::WrongPassphrase,
@@ -472,7 +477,7 @@ pub fn encrypt_pkcs8(der: &[u8], passphrase: &str, salt: &[u8], iv: &[u8], round
     armor("ENCRYPTED PRIVATE KEY", &info)
 }
 
-pub fn public_key(key: &RsaPrivateKey) -> String {
+pub fn public_key(key: &PrivateKey) -> String {
     use rsa::pkcs8::EncodePublicKey;
     let der = key
         .to_public_key()
@@ -487,7 +492,7 @@ mod tests {
     use rsa::pkcs1::EncodeRsaPrivateKey;
     use rsa::pkcs8::EncodePrivateKey;
 
-    fn key() -> RsaPrivateKey {
+    fn key() -> PrivateKey {
         crate::testing::rsa_key()
     }
 
@@ -541,6 +546,39 @@ mod tests {
         assert_eq!(
             hex::encode(long),
             "3d2eec4fe41c849b80c8d83662c0e44a8b291a964cf2f07038"
+        );
+    }
+
+    #[test]
+    fn ciphers_and_key_derivations_give_known_bytes() {
+        let data = b"astrum signing key";
+        let key = derive(Prf::Sha256, b"secret", &[3; 16], 1000, 32);
+        assert_eq!(
+            hex::encode(&key),
+            "c1c2ef2b01ee8c8c6fa00829af796d0deec6359febf58a1d1bf3d5f8fd26ff83"
+        );
+        let aes = cbc_encrypt::<aes::Aes256>(&key, &[9; 16], data);
+        assert_eq!(
+            hex::encode(&aes),
+            "d400fcd1f8754d53a9ecadd0823f4e6e96b790ce449a97cb527e09d168fe6a90"
+        );
+        assert_eq!(
+            decrypt(Cipher::Aes256, &key, &[9; 16], &aes).as_deref(),
+            Some(&data[..])
+        );
+        let legacy = bytes_to_key(b"secret", &[9; 8], 24);
+        assert_eq!(
+            hex::encode(&legacy),
+            "fbb253644ce75b7d32b9de47a80bffd6fe21d2020be6c905"
+        );
+        let des = cbc_encrypt::<des::TdesEde3>(&legacy, &[9; 8], data);
+        assert_eq!(
+            hex::encode(&des),
+            "19b9111669d4a4aead43b6f6b4c2686bb68ede47558d7b3b"
+        );
+        assert_eq!(
+            decrypt(Cipher::DesEde3, &legacy, &[9; 8], &des).as_deref(),
+            Some(&data[..])
         );
     }
 

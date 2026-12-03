@@ -2,9 +2,9 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use astrum_content::{ContentError, Ctx};
-use rsa::RsaPrivateKey;
+use rsa::PrivateKey;
 use rsa::pkcs1v15::SigningKey as Pkcs1v15Key;
-use rsa::signature::{RandomizedSigner, SignatureEncoding};
+use rsa::signature::{SignatureEncoding, Signer};
 use sha1::Sha1;
 use sha2::{Digest, Sha256};
 
@@ -46,7 +46,7 @@ impl SigningKey {
         Ok(SigningKey::new(private, name))
     }
 
-    pub fn new(private: RsaPrivateKey, name: String) -> SigningKey {
+    pub fn new(private: PrivateKey, name: String) -> SigningKey {
         let public_key = pem::public_key(&private);
         let fingerprint = hex::encode(Sha256::digest(public_key.as_bytes()));
         SigningKey {
@@ -58,9 +58,7 @@ impl SigningKey {
     }
 
     pub fn sign(&self, data: &[u8]) -> Vec<u8> {
-        self.key
-            .sign_with_rng(&mut rand_core06::OsRng, data)
-            .to_vec()
+        self.key.sign(data).to_vec()
     }
 
     pub fn signature_file(&self) -> String {
@@ -153,7 +151,7 @@ mod tests {
         assert_eq!(key.name, "apks.rsa.pub");
         assert_eq!(key.signature_file(), ".SIGN.RSA.apks.rsa.pub");
         let signature = key.sign(b"index");
-        let public = rsa::RsaPublicKey::from_public_key_pem(&key.public_key).unwrap();
+        let public = rsa::PublicKey::from_public_key_pem(&key.public_key).unwrap();
         let verifier = VerifyingKey::<Sha1>::new(public);
         let parsed = Signature::try_from(signature.as_slice()).unwrap();
         verifier.verify(b"index", &parsed).unwrap();

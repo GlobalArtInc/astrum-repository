@@ -4,7 +4,7 @@ use astrum_content::ContentError;
 use astrum_db::setting;
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use sea_orm::sea_query::OnConflict;
 use sea_orm::{ActiveValue, ConnectionTrait, EntityTrait};
 use sha2::Sha256;
@@ -153,6 +153,14 @@ mod tests {
         assert!(!tokens.valid("hosted", "/x", None));
         let stale = format!("expires=1&signature={}", tokens.mac("hosted", "/x", 1));
         assert!(!tokens.valid("hosted", "/x", Some(&stale)));
+    }
+
+    #[test]
+    fn the_signature_is_the_hmac_sha256_of_repository_path_and_expiry() {
+        assert_eq!(
+            tokens().mac("hosted", "/x", 1),
+            "eSF8WgNoPgzhN7-XL52R1sbuB65tSfTjDoMKfz1Beww"
+        );
     }
 
     #[test]
