@@ -12,6 +12,13 @@ disk or in S3.
   <img alt="The Astrum Repository dashboard: downloads, components, storage and downloads per day" src="docs/images/dashboard-light.png">
 </picture>
 
+## Live demo
+
+Look around a running server at https://demo.astrum.globalart.hu. It is read-only: visitors browse the
+repositories and their content, search, and see the roles, privileges and tasks, without signing in.
+Nothing there can be changed. A server of your own can run the same way, see
+[demo mode](docs/configure/runtime.md#demo-mode).
+
 ## Quick start
 
 You need a PostgreSQL database for the server; see [PostgreSQL](docs/configure/postgresql.md).
