@@ -76,7 +76,7 @@ async fn list(
         repositories
             .iter()
             .map(|repository| {
-                let mut summary = repository.summary(&base.0);
+                let mut summary = shown_summary(subject, repository, &base.0);
                 summary["size"] = json!(sizes.get(&repository.name).copied().unwrap_or(0));
                 summary
             })
@@ -138,7 +138,36 @@ async fn summary(
     Path(name): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
     let repository = readable(&state, &caller, &name).await?;
-    Ok(Json(repository.summary(&base.0)))
+    Ok(Json(shown_summary(signed(&caller)?, &repository, &base.0)))
+}
+
+fn shown_summary(subject: &Subject, repository: &Repository, base_url: &str) -> Value {
+    if remote_url(repository).is_none() || subject.is_permitted(&admin(repository, "read")) {
+        return repository.summary(base_url);
+    }
+    let mut shown = repository.clone();
+    if let Some(proxy) = shown.attributes.proxy.as_mut() {
+        proxy.remote_url = proxy.remote_url.as_deref().and_then(without_userinfo);
+    }
+    shown.summary(base_url)
+}
+
+pub fn shown_remote_url(repository: &Repository, administers: bool) -> Option<String> {
+    let address = remote_url(repository)?;
+    match administers {
+        true => Some(address.to_owned()),
+        false => without_userinfo(address),
+    }
+}
+
+fn without_userinfo(address: &str) -> Option<String> {
+    let mut url = url::Url::parse(address).ok()?;
+    if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none_or(str::is_empty) {
+        return None;
+    }
+    url.set_username("").ok()?;
+    url.set_password(None).ok()?;
+    Some(url.into())
 }
 
 async fn usage(
@@ -669,5 +698,40 @@ mod tests {
             base_url(&HeaderMap::new(), &absolute),
             "https://direct.example.org"
         );
+    }
+
+    #[test]
+    fn remote_urls_lose_their_credentials_and_unreadable_ones_vanish() {
+        for (stored, shown) in [
+            (
+                "https://u:secret@example.invalid:8443/m2/?a=1",
+                "https://example.invalid:8443/m2/?a=1",
+            ),
+            (
+                "https://reader@example.invalid/",
+                "https://example.invalid/",
+            ),
+            ("http://:secret@example.invalid", "http://example.invalid/"),
+            (
+                "https://a@b:secret@example.invalid/x",
+                "https://example.invalid/x",
+            ),
+            (
+                "https://repo1.maven.org/maven2/",
+                "https://repo1.maven.org/maven2/",
+            ),
+        ] {
+            assert_eq!(without_userinfo(stored).as_deref(), Some(shown), "{stored}");
+        }
+        for stored in [
+            "not a url u:secret",
+            "u:secret@example.invalid",
+            "mailto:u:secret@example.invalid",
+            "ftp://u:secret@example.invalid/",
+            "file:///u:secret",
+            "",
+        ] {
+            assert_eq!(without_userinfo(stored), None, "{stored}");
+        }
     }
 }

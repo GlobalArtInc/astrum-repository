@@ -135,7 +135,8 @@ curl -u "ci-deployer:$ASTRUM_TOKEN" https://astrum.example.com/service/rest/v1/r
 ```
 
 The list holds the repositories the user may see; proxies carry their remote address in
-`attributes.proxy.remoteUrl`, and `size` is the space their files take, in bytes. The complete settings of
+`attributes.proxy.remoteUrl`, without a user name and password unless the user may read the settings of the
+repository, and `size` is the space their files take, in bytes. The complete settings of
 one repository are at `/v1/repositories/<format>/<type>/<name>`, for example
 `/v1/repositories/maven/hosted/maven-releases`; see [repositories](../repositories/overview.md) for what
 they hold. In these paths Maven is called `maven`, every other format by its name in the `format` field.
