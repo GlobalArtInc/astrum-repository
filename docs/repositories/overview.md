@@ -74,7 +74,7 @@ the file, the proxy serves the copy it has, however old.
 
 | Setting | Meaning |
 |---|---|
-| **Remote Storage** | The `http://` or `https://` address of the remote repository |
+| **Remote Storage** | The `http://` or `https://` address of the remote repository. The repository lists and the summary of a repository leave a user name and password in the address (`https://user:password@host/`) out for users who may not read the settings of the repository (the `repository-admin` privilege with `read`), anonymous visitors included, and leave out an address the server cannot parse altogether. Put credentials into **Authentication** below instead of the address: that password is stored sealed and never shown again |
 | **Use the Astrum Repository Truststore** | Shown for an `https://` remote: trust the certificates under **Settings → Security → SSL Certificates** in addition to those of the system, for a remote with a private CA or a self-signed certificate. **View Certificate** shows the certificate of the remote |
 | **Blocked** | Never connect to the remote; the proxy serves only what it has |
 | **Auto Blocking** | After the remote fails (no answer, a `5xx` or `429` answer), stop asking it for 40 seconds, twice as long after each further failure up to 20 minutes; the first good answer ends the block. On by default |

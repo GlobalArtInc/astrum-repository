@@ -130,6 +130,7 @@ mod replication_reconcile;
 mod replication_send;
 mod replication_status;
 mod repositories;
+mod repositories_remote_credentials;
 mod routing_narrow;
 mod routing_paths;
 mod routing_rules;
