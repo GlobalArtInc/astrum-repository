@@ -105,7 +105,7 @@ jobs:
           cache-on-failure: true
           save-if: ${{ github.ref == 'refs/heads/main' && matrix.shard == 1 }}
 
-      - uses: taiki-e/install-action@v2.90.11
+      - uses: taiki-e/install-action@v2.90.12
         with:
           tool: nextest
 
