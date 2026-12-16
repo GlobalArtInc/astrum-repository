@@ -4,6 +4,7 @@ use axum::body::Body;
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::Response;
 
+use crate::limits::{CONCURRENT_MESSAGE, RATE_MESSAGE};
 use crate::store::Asset;
 use crate::{ContentError, Ctx};
 
@@ -181,6 +182,23 @@ pub async fn serve(
     if asset.component_id.is_some() {
         ctx.content.gate().check(ctx, asset).await?;
     }
+    let limits = match options.count_download {
+        true => astrum_db::setting::get::<astrum_db::system::DownloadLimits>(
+            ctx.db(),
+            astrum_db::system::DOWNLOAD_LIMITS_KEY,
+        )
+        .await?
+        .filter(|limits| limits.enabled),
+        false => None,
+    };
+    if let Some(limits) = &limits
+        && let Err(wait) = ctx.content.limits().check_request(&ctx.client_ip, limits)
+    {
+        return Err(ContentError::TooManyRequests {
+            message: RATE_MESSAGE.to_owned(),
+            retry_after: wait.as_secs_f64().ceil().max(1.0) as u64,
+        });
+    }
     let size = asset.size.max(0) as u64;
     let etag = format!(
         "\"{}\"",
@@ -230,6 +248,18 @@ pub async fn serve(
     if *method == Method::HEAD {
         return builder.body(Body::empty()).map_err(ContentError::internal);
     }
+    let guard = match &limits {
+        Some(limits) => match ctx.content.limits().begin(limits.max_concurrent) {
+            Some(guard) => Some(guard),
+            None => {
+                return Err(ContentError::TooManyRequests {
+                    message: CONCURRENT_MESSAGE.to_owned(),
+                    retry_after: 1,
+                });
+            }
+        },
+        None => None,
+    };
     let store = ctx.content.blob_stores().get(&asset.blob_store).await?;
     let content = match status {
         StatusCode::PARTIAL_CONTENT => {
@@ -255,8 +285,16 @@ pub async fn serve(
         ctx.content.note_download(asset.id);
         ctx.content.audit_download(asset, &ctx.uploader()).await;
     }
+    let stream = match (guard, limits) {
+        (Some(guard), Some(limits)) => {
+            ctx.content
+                .limits()
+                .stream(content.stream, limits.bytes_per_second, guard)
+        }
+        _ => content.stream,
+    };
     builder
-        .body(Body::from_stream(content.stream))
+        .body(Body::from_stream(stream))
         .map_err(ContentError::internal)
 }
 

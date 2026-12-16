@@ -9,6 +9,7 @@ mod http;
 pub mod ids;
 pub mod import;
 pub mod inventory;
+mod limits;
 pub mod mime;
 pub mod proxy;
 pub mod replicated;
@@ -66,6 +67,7 @@ struct Inner {
     upstream_blocked: AtomicBool,
     routing: routing::RoutingCache,
     downloads: downloads::Downloads,
+    limits: limits::Limits,
 }
 
 impl std::fmt::Debug for Content {
@@ -88,6 +90,7 @@ impl Content {
                 upstream_blocked: AtomicBool::new(false),
                 routing: routing::RoutingCache::default(),
                 downloads: downloads::Downloads::default(),
+                limits: limits::Limits::default(),
             }),
         }
     }
@@ -197,6 +200,10 @@ impl Content {
 
     pub fn note_download(&self, asset_id: i64) {
         self.inner.downloads.note(asset_id);
+    }
+
+    pub(crate) fn limits(&self) -> &limits::Limits {
+        &self.inner.limits
     }
 
     pub fn note_token_download(

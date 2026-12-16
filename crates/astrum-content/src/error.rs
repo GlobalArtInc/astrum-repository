@@ -41,6 +41,8 @@ pub enum ContentError {
     Unavailable(String),
     #[error("{0}")]
     BadGateway(String),
+    #[error("{message}")]
+    TooManyRequests { message: String, retry_after: u64 },
     #[error("{0}")]
     Internal(#[from] anyhow::Error),
 }
@@ -99,6 +101,7 @@ impl ContentError {
             ContentError::PreconditionFailed => StatusCode::PRECONDITION_FAILED,
             ContentError::Unavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
             ContentError::BadGateway(_) => StatusCode::BAD_GATEWAY,
+            ContentError::TooManyRequests { .. } => StatusCode::TOO_MANY_REQUESTS,
             ContentError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -152,6 +155,11 @@ impl IntoResponse for ContentError {
             ContentError::RangeNotSatisfiable(size) => {
                 if let Ok(value) = HeaderValue::from_str(&format!("bytes */{size}")) {
                     headers.insert(header::CONTENT_RANGE, value);
+                }
+            }
+            ContentError::TooManyRequests { retry_after, .. } => {
+                if let Ok(value) = HeaderValue::from_str(&retry_after.to_string()) {
+                    headers.insert(header::RETRY_AFTER, value);
                 }
             }
             _ => {}

@@ -79,6 +79,31 @@ pub const PROMETHEUS_KEY: &str = "monitoring.prometheus";
 pub const SPACE_ALERT_KEY: &str = "monitoring.blobStoreSpace";
 pub const SPACE_ALERT_STATE_KEY: &str = "monitoring.blobStoreSpace.state";
 pub const CUSTOMER_EXPIRY_NOTICE_KEY: &str = "customers.expiryNotice";
+pub const DOWNLOAD_LIMITS_KEY: &str = "downloads.limits";
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DownloadLimits {
+    pub requests_per_second: u32,
+    pub burst: u32,
+    pub max_concurrent: u32,
+    pub bytes_per_second: u32,
+    pub enabled: bool,
+    pub notes: String,
+}
+
+impl Default for DownloadLimits {
+    fn default() -> Self {
+        Self {
+            requests_per_second: 0,
+            burst: 0,
+            max_concurrent: 0,
+            bytes_per_second: 0,
+            enabled: true,
+            notes: String::new(),
+        }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]

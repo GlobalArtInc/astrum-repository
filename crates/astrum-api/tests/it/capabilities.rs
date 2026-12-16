@@ -45,7 +45,8 @@ async fn settings_appear_as_capabilities() {
             "rapture.branding",
             "metrics.prometheus",
             "blobstores.space",
-            "customers.expiryNotice"
+            "customers.expiryNotice",
+            "downloads.limits"
         ]
     );
     assert_eq!(types[0]["formFields"][0]["id"], "url");
