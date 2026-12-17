@@ -31,6 +31,22 @@ Stop the server, restore the backup taken in step 2 and start the previous versi
 
 ## Upgrade notes
 
+### 3.2.0
+
+The update needs no steps of its own and does not change the database. What can change on an existing
+installation:
+
+- The new capability **Downloads: Limits** can limit artifact downloads by the request rate of one client
+  address, by the number of concurrent downloads and by the bandwidth of the server, and a refused download
+  answers `429` with `Retry-After`. All four limits default to `0`, which turns them off, so nothing changes
+  until an administrator sets one; see [download limits](../configure/capabilities.md#downloads-limits).
+- The repository lists and the summary of a repository leave a user name and password in the address of a
+  proxy repository out for users who may not read the settings of that repository, anonymous visitors
+  included. Move such credentials from the address into **Authentication** of the repository, where the
+  password is stored sealed and never shown again.
+- On a stand in the read-only [demo mode](../configure/runtime.md#demo-mode) the sign-in screen no longer
+  shows a form, because nobody can sign in there.
+
 ### 3.1.0
 
 The update needs no steps of its own, but it is the largest since 3.0, and the schema change is one-way:
