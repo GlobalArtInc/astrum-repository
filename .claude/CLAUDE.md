@@ -10,7 +10,7 @@ removed on 2026-10-20 (find it with `git log --diff-filter=D --oneline -- .claud
 repository is public: never commit secrets.
 
 ## State
-- The server is version `3.1.0` in `Cargo.toml` (tag `v3.1.0`, 2026-12-03); the first release of the Rust line was
+- The server is version `3.2.0` in `Cargo.toml` (tag `v3.2.0`, 2026-12-17); the first release of the Rust line was
   3.0.1 (tag `v3.0.1`, 2026-10-22;
   the Java line was 2.x, its tags `v3.96.4-*` are older and unrelated). It serves the 23 formats
   of the Java server: alpine, apt, cargo, cocoapods, composer, conan, conda, docker (with OCI Distribution 1.1),
