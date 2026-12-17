@@ -14,6 +14,7 @@ stored in the database and apply to every server on it.
 | **UI: Branding** | `rapture.branding` | UI | Shows your own HTML above and below every page of the web interface |
 | **Metrics: Prometheus** | `metrics.prometheus` | Monitoring | Serves metrics at `/service/metrics/prometheus`; see [Prometheus metrics](../operate/monitoring.md#prometheus-metrics) |
 | **Blob Stores: Space Alert** | `blobstores.space` | Monitoring | Sends free space, quota, reachability and fill forecast problems of blob stores, and quota problems of repositories, to notification channels; see [blob store space alerts](../operate/monitoring.md#blob-store-space-alerts) |
+| **Downloads: Limits** | `downloads.limits` | Security | Limits the download request rate per client address, the concurrent downloads and the download bandwidth; see [download limits](#downloads-limits) |
 
 These are all the types this server has. Other optional features have pages of their own: the role
 every signed-in user gets is set under **Settings → Security → Default Role**, notifications under
@@ -51,6 +52,27 @@ scripts, style sheets, frames, forms and SVG are removed, and what stays are tex
 lists, tables, `div` and `span`, links and images with `http`, `https` or `mailto` addresses (images also
 as `data:` PNG, GIF, JPEG or WebP), and the attributes `class`, `style`, `title`, `alt`, `align`, `width`,
 `height`, `target` and `rel`.
+
+### Downloads: Limits
+
+Limits the artifact downloads that repository endpoints and share links send. Metadata requests and
+uploads are not counted. All four settings default to `0`, which turns that limit off.
+
+| Setting | REST property | Meaning |
+|---|---|---|
+| **Requests per second** | `requestsPerSecond` | Artifact download requests one client address may make each second. The address is the connection address or, behind a [trusted proxy](reverse-proxy.md#trusted-proxies), the client address it forwards; for IPv6 the whole /64 network shares one counter |
+| **Burst** | `burst` | Requests one client address may send at once before the rate applies; `0` means the same as **Requests per second** |
+| **Concurrent downloads** | `maxConcurrent` | Downloads that may send at the same time on the server; a download holds its slot while its body is streaming |
+| **Bandwidth (bytes per second)** | `bytesPerSecond` | Bytes per second all downloads of the server may send together; each chunk waits until the shared budget has room for it |
+
+A refused download answers `429 Too Many Requests` with `Retry-After`. Docker answers `TOOMANYREQUESTS`,
+pub answers `TooManyRequests` and protobuf answers `resource_exhausted`. A `HEAD` request takes a request
+token, but takes no concurrency slot and no bandwidth. When several limits are turned on, a download must
+pass all of them.
+
+The request buckets, active downloads and bandwidth budget live in the memory of each server and are not
+shared between servers. The capability is stored in the database, so its settings apply to every server
+that shares the database, including servers started later. Deleting the capability removes all limits.
 
 ## Adding and changing a capability
 

@@ -160,6 +160,11 @@ impl From<ContentError> for RegistryError {
             ContentError::BadGateway(message) => {
                 Self::new(StatusCode::BAD_GATEWAY, "UNAVAILABLE", message)
             }
+            ContentError::TooManyRequests {
+                message,
+                retry_after,
+            } => Self::new(StatusCode::TOO_MANY_REQUESTS, "TOOMANYREQUESTS", message)
+                .header(header::RETRY_AFTER, retry_after.to_string()),
             ContentError::Internal(error) => {
                 tracing::error!(error = format!("{error:#}"), "a registry request failed");
                 Self::new(

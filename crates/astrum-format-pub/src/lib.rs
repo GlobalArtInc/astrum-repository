@@ -158,6 +158,7 @@ fn code_of(error: &ContentError) -> &'static str {
         ContentError::PreconditionFailed => "PreconditionFailed",
         ContentError::RangeNotSatisfiable(_) => "RangeNotSatisfiable",
         ContentError::Unavailable(_) | ContentError::BadGateway(_) => "ServiceUnavailable",
+        ContentError::TooManyRequests { .. } => "TooManyRequests",
         ContentError::Internal(_) => "InternalError",
     }
 }

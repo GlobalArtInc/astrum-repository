@@ -1,8 +1,8 @@
 use astrum_db::audit::Event;
 use astrum_db::system::{
     BASE_URL_KEY, BRANDING_KEY, BaseUrl, Branding, CUSTOMER_EXPIRY_NOTICE_KEY,
-    CustomerExpiryNotice, DEFAULT_TITLE, PROMETHEUS_KEY, Prometheus, SPACE_ALERT_KEY, SpaceAlert,
-    UI_SETTINGS_KEY, UiSettings,
+    CustomerExpiryNotice, DEFAULT_TITLE, DOWNLOAD_LIMITS_KEY, DownloadLimits, PROMETHEUS_KEY,
+    Prometheus, SPACE_ALERT_KEY, SpaceAlert, UI_SETTINGS_KEY, UiSettings,
 };
 use astrum_db::{revision, setting};
 use astrum_security::sessions::TIMEOUT_KEY;
@@ -31,13 +31,15 @@ pub const BRANDING: &str = "rapture.branding";
 pub const PROMETHEUS: &str = "metrics.prometheus";
 pub const SPACE_ALERT: &str = "blobstores.space";
 pub const CUSTOMER_EXPIRY_NOTICE: &str = "customers.expiryNotice";
-const TYPES: [&str; 6] = [
+pub const DOWNLOAD_LIMITS: &str = "downloads.limits";
+const TYPES: [&str; 7] = [
     BASE_URL,
     UI_SETTINGS,
     BRANDING,
     PROMETHEUS,
     SPACE_ALERT,
     CUSTOMER_EXPIRY_NOTICE,
+    DOWNLOAD_LIMITS,
 ];
 
 pub fn routes() -> Router<AppState> {
@@ -57,6 +59,7 @@ fn type_name(kind: &str) -> &'static str {
         PROMETHEUS => "Metrics: Prometheus",
         SPACE_ALERT => "Blob Stores: Space Alert",
         CUSTOMER_EXPIRY_NOTICE => "Customers: Expiry Notice",
+        DOWNLOAD_LIMITS => "Downloads: Limits",
         _ => "UI: Branding",
     }
 }
@@ -65,6 +68,7 @@ fn category(kind: &str) -> &'static str {
     match kind {
         BASE_URL => "Core",
         PROMETHEUS | SPACE_ALERT | CUSTOMER_EXPIRY_NOTICE => "Monitoring",
+        DOWNLOAD_LIMITS => "Security",
         _ => "UI",
     }
 }
@@ -288,6 +292,47 @@ fn type_json(kind: &str) -> Value {
                 ),
             ],
         ),
+        DOWNLOAD_LIMITS => (
+            "Limits how fast clients download artifacts from repositories and share links. A token bucket caps the download requests one client address may make, a server-wide counter caps the downloads that send at the same time, and a shared bucket paces the bytes all downloads send per second.\n\n<p>The counters and active downloads live in the memory of each server; the settings apply to every server that shares the database. Refused downloads answer <code>429 Too Many Requests</code> with <code>Retry-After</code>. Metadata requests and uploads are not counted.</p>",
+            vec![
+                field(
+                    "requestsPerSecond",
+                    "number",
+                    "Requests per second",
+                    "Artifact download requests one client address may make each second; 0 turns off the request rate limit",
+                    true,
+                    Some("0"),
+                    Some("0"),
+                ),
+                field(
+                    "burst",
+                    "number",
+                    "Burst",
+                    "Requests one client address may send at once before the rate applies; 0 means the same as the requests per second",
+                    true,
+                    Some("0"),
+                    Some("0"),
+                ),
+                field(
+                    "maxConcurrent",
+                    "number",
+                    "Concurrent downloads",
+                    "Artifact downloads that may send at the same time on this server; 0 turns off the concurrency limit",
+                    true,
+                    Some("0"),
+                    Some("0"),
+                ),
+                field(
+                    "bytesPerSecond",
+                    "number",
+                    "Bandwidth (bytes per second)",
+                    "Bytes per second all artifact downloads of this server may send together; 0 turns off the bandwidth limit",
+                    true,
+                    Some("0"),
+                    Some("0"),
+                ),
+            ],
+        ),
         _ => (
             "Adds your own header and footer to the user interface.",
             vec![
@@ -473,6 +518,31 @@ async fn load(state: &AppState, kind: &str) -> Result<Option<Stored>, ApiError> 
             }),
             None => None,
         },
+        DOWNLOAD_LIMITS => setting::get::<DownloadLimits>(db, DOWNLOAD_LIMITS_KEY)
+            .await?
+            .map(|limits| {
+                let description = download_limits_summary(&limits);
+                let status = match limits.enabled {
+                    true => "Artifact downloads are limited on this server.".to_owned(),
+                    false => "Artifact downloads are not limited while the capability is disabled."
+                        .to_owned(),
+                };
+                Stored {
+                    enabled: limits.enabled,
+                    notes: limits.notes,
+                    description: Some(description),
+                    status: Some(status),
+                    properties: Map::from_iter([
+                        (
+                            "requestsPerSecond".to_owned(),
+                            text(limits.requests_per_second),
+                        ),
+                        ("burst".to_owned(), text(limits.burst)),
+                        ("maxConcurrent".to_owned(), text(limits.max_concurrent)),
+                        ("bytesPerSecond".to_owned(), text(limits.bytes_per_second)),
+                    ]),
+                }
+            }),
         _ => None,
     })
 }
@@ -803,6 +873,36 @@ async fn save(state: &AppState, kind: &str, xo: &CapabilityXo) -> Result<(), Api
                 false => crate::space::forget(state).await?,
             }
         }
+        DOWNLOAD_LIMITS => {
+            let defaults = DownloadLimits::default();
+            let limits = DownloadLimits {
+                requests_per_second: number(
+                    properties,
+                    "requestsPerSecond",
+                    "Requests per second",
+                    defaults.requests_per_second,
+                    0,
+                )?,
+                burst: number(properties, "burst", "Burst", defaults.burst, 0)?,
+                max_concurrent: number(
+                    properties,
+                    "maxConcurrent",
+                    "Concurrent downloads",
+                    defaults.max_concurrent,
+                    0,
+                )?,
+                bytes_per_second: number(
+                    properties,
+                    "bytesPerSecond",
+                    "Bandwidth",
+                    defaults.bytes_per_second,
+                    0,
+                )?,
+                enabled,
+                notes,
+            };
+            setting::put(db, DOWNLOAD_LIMITS_KEY, &limits).await?;
+        }
         _ => return Err(ApiError::not_found("Capability not found")),
     }
     Ok(())
@@ -813,6 +913,30 @@ fn day_list(days: &[u32]) -> String {
         .map(u32::to_string)
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+fn download_limits_summary(limits: &DownloadLimits) -> String {
+    let mut parts = Vec::new();
+    if limits.requests_per_second > 0 {
+        let burst = match limits.burst {
+            0 => limits.requests_per_second,
+            burst => burst,
+        };
+        parts.push(format!(
+            "{} download requests per second per client (burst {burst})",
+            limits.requests_per_second
+        ));
+    }
+    if limits.max_concurrent > 0 {
+        parts.push(format!("{} concurrent downloads", limits.max_concurrent));
+    }
+    if limits.bytes_per_second > 0 {
+        parts.push(format!("{} bytes per second", limits.bytes_per_second));
+    }
+    match parts.is_empty() {
+        true => "No limits are set; artifact downloads are not limited.".to_owned(),
+        false => parts.join("; "),
+    }
 }
 
 fn day_counts(properties: &Map<String, Value>, default: &[u32]) -> Result<Vec<u32>, ApiError> {
@@ -975,6 +1099,7 @@ async fn remove(
         PROMETHEUS => PROMETHEUS_KEY,
         SPACE_ALERT => SPACE_ALERT_KEY,
         CUSTOMER_EXPIRY_NOTICE => CUSTOMER_EXPIRY_NOTICE_KEY,
+        DOWNLOAD_LIMITS => DOWNLOAD_LIMITS_KEY,
         _ => BRANDING_KEY,
     };
     let before = relying_party::current_id(&state);

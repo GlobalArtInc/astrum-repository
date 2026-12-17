@@ -24,6 +24,7 @@ pub enum Code {
     AlreadyExists,
     PermissionDenied,
     FailedPrecondition,
+    ResourceExhausted,
     Unimplemented,
     Internal,
     Unavailable,
@@ -38,6 +39,7 @@ impl Code {
             Code::AlreadyExists => "already_exists",
             Code::PermissionDenied => "permission_denied",
             Code::FailedPrecondition => "failed_precondition",
+            Code::ResourceExhausted => "resource_exhausted",
             Code::Unimplemented => "unimplemented",
             Code::Internal => "internal",
             Code::Unavailable => "unavailable",
@@ -51,6 +53,7 @@ impl Code {
             Code::NotFound => StatusCode::NOT_FOUND,
             Code::AlreadyExists => StatusCode::CONFLICT,
             Code::PermissionDenied => StatusCode::FORBIDDEN,
+            Code::ResourceExhausted => StatusCode::TOO_MANY_REQUESTS,
             Code::Unimplemented => StatusCode::NOT_IMPLEMENTED,
             Code::Internal => StatusCode::INTERNAL_SERVER_ERROR,
             Code::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
@@ -120,6 +123,9 @@ impl From<ContentError> for Status {
             }
             ContentError::Unavailable(message) | ContentError::BadGateway(message) => {
                 Status::new(Code::Unavailable, message)
+            }
+            ContentError::TooManyRequests { message, .. } => {
+                Status::new(Code::ResourceExhausted, message)
             }
             ContentError::Internal(error) => Status::internal(format!("{error:#}")),
         }

@@ -59,6 +59,7 @@ mod docker_sbom;
 mod docker_signed_only;
 mod docker_supply_chain;
 mod domains;
+mod download_limits;
 mod email;
 mod findings;
 mod firefox;
