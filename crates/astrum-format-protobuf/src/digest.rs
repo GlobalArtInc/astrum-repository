@@ -1,5 +1,5 @@
-use sha3::Shake256;
-use sha3::digest::{ExtendableOutput, Update, XofReader};
+use shake::Shake256;
+use shake::{ExtendableOutput, Update, XofReader};
 
 pub const LENGTH: usize = 64;
 

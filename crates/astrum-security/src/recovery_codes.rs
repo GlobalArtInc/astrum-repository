@@ -1,8 +1,8 @@
 use std::collections::HashSet;
 use std::fmt::Write;
 
-use rand::TryRngCore;
-use rand::rngs::OsRng;
+use rand::TryRng;
+use rand::rngs::SysRng;
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 
@@ -27,7 +27,7 @@ fn random_code() -> String {
     let mut pool = [0u8; 32];
     let mut taken = 0;
     while taken < CODE_LENGTH {
-        OsRng
+        SysRng
             .try_fill_bytes(&mut pool)
             .expect("the operating system provides random bytes");
         for byte in pool {

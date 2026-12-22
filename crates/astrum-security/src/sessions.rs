@@ -5,7 +5,7 @@ use std::time::{Duration as StdDuration, Instant};
 
 use astrum_db::entity::user_session as session;
 use chrono::{DateTime, Duration, FixedOffset, Utc};
-use rand::RngCore;
+use rand::Rng;
 use sea_orm::sea_query::Expr;
 use sea_orm::{ActiveValue, ColumnTrait, EntityTrait, QueryFilter, TransactionTrait};
 use sha2::{Digest, Sha256};

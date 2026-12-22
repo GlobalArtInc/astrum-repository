@@ -384,7 +384,7 @@ pub fn signing_key(passphrase: Option<&str>) -> String {
     let key = params
         .build()
         .expect("the test key parameters are valid")
-        .generate(rand08::thread_rng())
+        .generate(&mut rand::rng())
         .expect("a test key can be generated");
     key.to_armored_string(ArmorOptions::default())
         .expect("a test key can be armored")
