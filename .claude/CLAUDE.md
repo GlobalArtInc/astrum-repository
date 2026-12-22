@@ -194,6 +194,12 @@ repository is public: never commit secrets.
   Those images are published but not deployed: the deploy steps above stay manual. A pull request whose
   checks fail (a breaking major, say) simply stays open. `rust` and a new major of `node` in the Dockerfile
   are ignored: the toolchain is pinned by `rust-toolchain.toml` and the web build targets Node 26.
+- Held below the latest release since 2026-12-22: `reqwest` at `=0.13.4` (0.13.5 counts the time the consumer does
+  not poll a body against `read_timeout`, so throttled downloads break) and `sea-orm` 1.1 (`sqlmig` needs a release
+  on sea-orm 2.0 first). Every `reqwest::Client` must be given a TLS configuration with
+  `tls_backend_preconfigured`, or building it panics. The browser specs do not run on pull requests: run
+  `corepack pnpm e2e` after a web dependency bump, a green pull request does not cover dialogs and focus.
+  pnpm refuses packages published less than a day ago, so a lockfile with one fails on a clean machine only.
 - Never ask for, print or store passwords, tokens or keys. Clients under test must not reach public hosts
   with credentials (cut them off from the internet).
 - Licence attribution lives only in LICENSE/NOTICE, never in file headers. Never copy code from other
