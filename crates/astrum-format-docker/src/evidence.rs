@@ -918,7 +918,7 @@ pub async fn fetch_blob(
         (None, Some(upstream)) => {
             let spent = budget.is_some_and(|budget| {
                 budget
-                    .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
+                    .try_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
                         left.checked_sub(1)
                     })
                     .is_err()

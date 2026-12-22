@@ -100,6 +100,7 @@ async fn fetch(state: &AppState) -> Result<u64, String> {
     };
     let client = outbound
         .configure(reqwest::Client::builder(), state.secrets(), &options)
+        .map_err(|error| error.to_string())?
         .redirect(reqwest::redirect::Policy::none())
         .dns_resolver(Arc::new(GuardedResolver::new(guard)))
         .build()

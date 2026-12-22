@@ -8,6 +8,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 use support::{Auth, Fixture, Reply};
+use tokio_rustls::rustls::pki_types::CertificateDer;
 
 const SETTINGS: &str = "/service/rest/internal/ui/oauth2";
 const STATE: &str = "/service/rest/internal/ui/state";
@@ -88,11 +89,11 @@ impl Login {
     }
 }
 
-async fn follow(url: &str) -> String {
+async fn follow(url: &str, roots: &[CertificateDer<'static>]) -> String {
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
-        .danger_accept_invalid_certs(true)
         .no_proxy()
+        .tls_backend_preconfigured(astrum_testkit::tls::client_config(roots))
         .build()
         .unwrap();
     let response = client.get(url).send().await.unwrap();
@@ -114,7 +115,11 @@ fn path_of(url: &str) -> String {
     }
 }
 
-async fn sign_in(fixture: &Fixture, return_to: Option<&str>) -> Login {
+async fn sign_in(
+    fixture: &Fixture,
+    roots: &[CertificateDer<'static>],
+    return_to: Option<&str>,
+) -> Login {
     let path = match return_to {
         Some(target) => format!("/oidc/login?hash={}", STANDARD.encode(target)),
         None => "/oidc/login".to_owned(),
@@ -134,7 +139,7 @@ async fn sign_in(fixture: &Fixture, return_to: Option<&str>) -> Login {
         .find(|(name, _)| name == "astrum_oidc")
         .map(|(name, value)| format!("{name}={value}"))
         .unwrap();
-    let back = follow(&location(&start)).await;
+    let back = follow(&location(&start), roots).await;
     assert!(
         back.starts_with("http://astrum.test/oidc/callback?"),
         "{back}"
@@ -284,7 +289,7 @@ async fn a_provider_sign_in_opens_a_session_with_the_groups_as_roles() {
     }));
     provider.user_info(json!({"email": "rita@example.org"}));
 
-    let login = sign_in(&fixture, Some("/admin/security/users")).await;
+    let login = sign_in(&fixture, &[], Some("/admin/security/users")).await;
     assert_eq!(
         login.callback.status,
         StatusCode::FOUND,
@@ -355,7 +360,7 @@ async fn a_provider_sign_in_opens_a_session_with_the_groups_as_roles() {
     assert_eq!(groups[0]["id"], "ops");
 
     provider.sign_in_as(json!({"sub": "u-1", "preferred_username": "rita", "groups": []}));
-    let again = sign_in(&fixture, None).await;
+    let again = sign_in(&fixture, &[], None).await;
     assert_eq!(location(&again.callback), "/");
     let cookies = again.cookies();
     let users = fixture
@@ -400,7 +405,7 @@ async fn a_provider_sign_in_opens_a_session_with_the_groups_as_roles() {
 }
 
 async fn failed_with(fixture: &Fixture, code: &str) {
-    let login = sign_in(fixture, None).await;
+    let login = sign_in(fixture, &[], None).await;
     assert_eq!(location(&login.callback), format!("/login?sso={code}"));
     assert!(!login.cookies().contains("astrum_session="));
 }
@@ -425,13 +430,13 @@ async fn refused_sign_ins_return_to_the_login_page() {
     provider.sign_in_as(json!({"sub": "b", "preferred_username": "bea", "hd": "other.org"}));
     failed_with(&fixture, "denied").await;
     provider.sign_in_as(json!({"sub": "b", "preferred_username": "bea", "hd": "example.com"}));
-    let allowed = sign_in(&fixture, None).await;
+    let allowed = sign_in(&fixture, &[], None).await;
     assert_eq!(location(&allowed.callback), "/");
 
     let start = fixture
         .call(Method::GET, "/oidc/login", Auth::None, None)
         .await;
-    let back = follow(&location(&start)).await;
+    let back = follow(&location(&start), &[]).await;
     let forged = fixture
         .send(
             Method::GET,
@@ -499,7 +504,7 @@ async fn a_provider_with_a_private_certificate_is_trusted_through_the_truststore
     assert_eq!(trusted.status, StatusCode::NO_CONTENT, "{}", trusted.text());
 
     provider.sign_in_as(json!({"sub": "u-7", "preferred_username": "tess"}));
-    let login = sign_in(&fixture, None).await;
+    let login = sign_in(&fixture, std::slice::from_ref(&certificates.ca), None).await;
     assert_eq!(location(&login.callback), "/", "{}", login.callback.text());
     assert!(login.cookies().contains("astrum_session="));
     assert_eq!(provider.token_requests(), 1);

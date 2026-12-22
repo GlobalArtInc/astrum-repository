@@ -6,6 +6,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use async_trait::async_trait;
 use futures_util::{StreamExt, TryStreamExt};
 use reqwest::{Method, RequestBuilder, Response, StatusCode};
+use rustls::pki_types::CertificateDer;
+use rustls::pki_types::pem::PemObject;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
@@ -103,28 +105,31 @@ impl RemoteBlobStore {
         if token.is_empty() {
             return Err(broken("the agent token is missing".to_owned()));
         }
-        let mut builder = reqwest::Client::builder()
-            .no_proxy()
-            .connect_timeout(CONNECT_TIMEOUT)
-            .read_timeout(READ_TIMEOUT)
-            .pool_idle_timeout(POOL_IDLE_TIMEOUT);
+        let mut extra = Vec::new();
         if let Some(pem) = settings
             .certificate
             .as_deref()
             .filter(|pem| !pem.trim().is_empty())
         {
-            let certificates = reqwest::Certificate::from_pem_bundle(pem.as_bytes())
+            extra = CertificateDer::pem_slice_iter(pem.as_bytes())
+                .collect::<Result<Vec<_>, _>>()
                 .map_err(|error| broken(format!("the certificate cannot be read: {error}")))?;
-            if certificates.is_empty() {
+            if extra.is_empty() {
                 return Err(broken(
                     "the certificate holds no PEM certificate".to_owned(),
                 ));
             }
-            for certificate in certificates {
-                builder = builder.add_root_certificate(certificate);
-            }
         }
-        let client = builder.build().map_err(|error| broken(describe(&error)))?;
+        let tls = astrum_security::tls::system_http_client_config(&extra)
+            .map_err(|error| broken(format!("the TLS settings cannot be built: {error}")))?;
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .connect_timeout(CONNECT_TIMEOUT)
+            .read_timeout(READ_TIMEOUT)
+            .pool_idle_timeout(POOL_IDLE_TIMEOUT)
+            .tls_backend_preconfigured(tls)
+            .build()
+            .map_err(|error| broken(describe(&error)))?;
         Ok(Self {
             name,
             base,

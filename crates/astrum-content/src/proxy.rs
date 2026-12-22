@@ -220,8 +220,7 @@ async fn client(
         guard.clone(),
         &outbound,
         ctx.content.secrets(),
-    )
-    .map_err(ContentError::internal)?;
+    )?;
     state
         .clients
         .lock()

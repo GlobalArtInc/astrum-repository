@@ -47,13 +47,12 @@ pub fn tls(config: &ConnectorConfig) -> anyhow::Result<Option<Arc<rustls::Server
     let chain = read_certificates(certificate)?;
     let key = PrivateKeyDer::from_pem_slice(&read(key)?)
         .with_context(|| format!("{} holds no private key", key.display()))?;
-    let mut server = rustls::ServerConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_safe_default_protocol_versions()?
-    .with_no_client_auth()
-    .with_single_cert(chain, key)
-    .context("the connector certificate does not match its key")?;
+    let mut server =
+        rustls::ServerConfig::builder_with_provider(astrum_security::tls::ring_provider())
+            .with_safe_default_protocol_versions()?
+            .with_no_client_auth()
+            .with_single_cert(chain, key)
+            .context("the connector certificate does not match its key")?;
     server.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
     Ok(Some(Arc::new(server)))
 }

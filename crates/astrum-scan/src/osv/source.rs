@@ -193,6 +193,7 @@ impl HttpDump {
         };
         let client = outbound
             .configure(reqwest::Client::builder(), self.content.secrets(), &options)
+            .map_err(|error| SourceError::Network(error.to_string()))?
             .redirect(reqwest::redirect::Policy::none())
             .dns_resolver(Arc::new(GuardedResolver::new(guard.clone())))
             .build()

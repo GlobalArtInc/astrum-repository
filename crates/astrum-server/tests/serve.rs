@@ -5,6 +5,13 @@ use astrum_server::check::{check, status};
 use astrum_server::config::{Config, LogConfig};
 use astrum_testkit::TestDatabase;
 
+fn plain_client() -> reqwest::Client {
+    reqwest::Client::builder()
+        .tls_backend_preconfigured(astrum_testkit::tls::client_config(&[]))
+        .build()
+        .unwrap()
+}
+
 fn config(test: &TestDatabase, data_dir: PathBuf) -> Config {
     Config {
         listen: "127.0.0.1:0".parse().unwrap(),
@@ -141,7 +148,7 @@ async fn a_demo_server_refuses_changes_and_stops_cleanly() {
     }));
     check(address).await.unwrap();
 
-    let refused = reqwest::Client::new()
+    let refused = plain_client()
         .post(format!(
             "http://{address}/service/rest/v1/repositories/raw/hosted"
         ))
@@ -315,7 +322,7 @@ async fn the_server_serves_the_ui_next_to_the_api() {
     }
 
     let password = std::fs::read_to_string(config.data_dir.join("admin.password")).unwrap();
-    let client = reqwest::Client::new();
+    let client = plain_client();
     let created = client
         .post(format!("http://{address}/service/rest/v1/repositories/raw/hosted"))
         .basic_auth("admin", Some(&password))
@@ -407,7 +414,9 @@ async fn docker_connectors_follow_the_repository_configuration() {
     check(address).await.unwrap();
 
     let client = reqwest::Client::builder()
-        .add_root_certificate(reqwest::Certificate::from_pem(certificate.pem().as_bytes()).unwrap())
+        .tls_backend_preconfigured(astrum_testkit::tls::client_config(std::slice::from_ref(
+            certificate.der(),
+        )))
         .build()
         .unwrap();
     let (http, https) = (free_port(), free_port());

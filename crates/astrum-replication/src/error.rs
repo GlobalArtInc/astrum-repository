@@ -382,6 +382,9 @@ mod tests {
         });
         let quick = reqwest::Client::builder()
             .timeout(Duration::from_millis(150))
+            .tls_backend_preconfigured(
+                astrum_security::tls::system_http_client_config(&[]).unwrap(),
+            )
             .build()
             .unwrap();
         let timed_out = quick

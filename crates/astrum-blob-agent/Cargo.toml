@@ -12,6 +12,7 @@ path = "src/main.rs"
 [dependencies]
 anyhow.workspace = true
 astrum-blob.workspace = true
+astrum-security.workspace = true
 axum.workspace = true
 clap = { workspace = true, features = ["env"] }
 futures-util.workspace = true

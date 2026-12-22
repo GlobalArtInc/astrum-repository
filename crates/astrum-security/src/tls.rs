@@ -4,6 +4,7 @@ use std::sync::{Arc, OnceLock};
 
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::client::{WebPkiServerVerifier, verify_server_name};
+use rustls::crypto::CryptoProvider;
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::server::ParsedCertificate;
 use rustls::{CertificateError, DigitallySignedStruct, RootCertStore, SignatureScheme};
@@ -13,6 +14,13 @@ pub type Certificates<'a> =
 
 pub trait TrustStore: Send + Sync {
     fn certificates(&self) -> Certificates<'_>;
+}
+
+const HTTP_ALPN: [&[u8]; 2] = [b"h2", b"http/1.1"];
+
+#[expect(deprecated)]
+pub fn ring_provider() -> Arc<CryptoProvider> {
+    Arc::new(rustls::crypto::ring::default_provider())
 }
 
 fn native() -> &'static Vec<CertificateDer<'static>> {
@@ -100,7 +108,7 @@ pub fn client_config(
     let mut roots = RootCertStore::empty();
     roots.add_parsable_certificates(native().iter().cloned());
     roots.add_parsable_certificates(extra.iter().cloned());
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = ring_provider();
     let inner = WebPkiServerVerifier::builder_with_provider(Arc::new(roots), provider.clone())
         .build()
         .map_err(|error| rustls::Error::General(error.to_string()))?;
@@ -119,7 +127,47 @@ pub fn http_client_config(
     extra: &[CertificateDer<'static>],
 ) -> Result<rustls::ClientConfig, rustls::Error> {
     let mut config = client_config(extra, true)?;
-    config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+    config.alpn_protocols = HTTP_ALPN.iter().map(|protocol| protocol.to_vec()).collect();
+    Ok(config)
+}
+
+pub fn system_http_client_config(
+    extra: &[CertificateDer<'static>],
+) -> Result<rustls::ClientConfig, rustls::Error> {
+    let mut roots = RootCertStore::empty();
+    for certificate in extra {
+        roots.add(certificate.clone())?;
+    }
+    let loaded = rustls_native_certs::load_native_certs();
+    for error in &loaded.errors {
+        tracing::debug!(%error, "a system certificate could not be loaded");
+    }
+    let (mut valid, mut invalid) = (0usize, 0usize);
+    for certificate in loaded.certs {
+        match roots.add(certificate) {
+            Ok(()) => valid += 1,
+            Err(error) => {
+                invalid += 1;
+                tracing::debug!(%error, "a system certificate could not be parsed");
+            }
+        }
+    }
+    if valid == 0 && invalid > 0 {
+        let reasons = loaded
+            .errors
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>();
+        return Err(rustls::Error::General(match reasons.is_empty() {
+            true => "the system root store holds no valid certificate".to_owned(),
+            false => reasons.join("; "),
+        }));
+    }
+    let mut config = rustls::ClientConfig::builder_with_provider(ring_provider())
+        .with_protocol_versions(rustls::ALL_VERSIONS)?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    config.alpn_protocols = HTTP_ALPN.iter().map(|protocol| protocol.to_vec()).collect();
     Ok(config)
 }
 
@@ -136,16 +184,44 @@ mod tests {
         check_identity: bool,
         name: &str,
     ) -> bool {
+        connect(
+            certificates,
+            client_config(extra, check_identity).unwrap(),
+            name,
+        )
+        .await
+    }
+
+    async fn connect(
+        certificates: &TestCertificates,
+        config: rustls::ClientConfig,
+        name: &str,
+    ) -> bool {
         let (client, server) = tokio::io::duplex(64 * 1024);
         let acceptor = TlsAcceptor::from(certificates.server_config());
         tokio::spawn(async move {
             let _ = acceptor.accept(server).await;
         });
-        let config = client_config(extra, check_identity).unwrap();
         TlsConnector::from(Arc::new(config))
             .connect(ServerName::try_from(name.to_owned()).unwrap(), client)
             .await
             .is_ok()
+    }
+
+    #[tokio::test]
+    async fn the_system_config_trusts_only_authorities_and_always_checks_names() {
+        let certificates = TestCertificates::generate(&["localhost"]);
+        let system = |extra: &[CertificateDer<'static>]| system_http_client_config(extra).unwrap();
+        let authority = std::slice::from_ref(&certificates.ca);
+        let leaf = std::slice::from_ref(&certificates.server);
+        assert_eq!(
+            system(&[]).alpn_protocols,
+            [b"h2".to_vec(), b"http/1.1".to_vec()]
+        );
+        assert!(!connect(&certificates, system(&[]), "localhost").await);
+        assert!(connect(&certificates, system(authority), "localhost").await);
+        assert!(!connect(&certificates, system(authority), "other.invalid").await);
+        assert!(!connect(&certificates, system(leaf), "localhost").await);
     }
 
     #[tokio::test]
