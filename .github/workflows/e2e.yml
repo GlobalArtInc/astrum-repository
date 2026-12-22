@@ -10,6 +10,12 @@ on:
       - "Cargo.lock"
       - "rust-toolchain.toml"
       - ".github/workflows/e2e.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "web/package.json"
+      - "web/pnpm-lock.yaml"
+      - "web/pnpm-workspace.yaml"
   schedule:
     - cron: "41 2 * * *"
   workflow_dispatch:

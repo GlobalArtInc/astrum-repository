@@ -192,13 +192,15 @@ repository is public: never commit secrets.
   squash-merges one once every check on its head commit is green, deletes its branch and dispatches `Server`
   and `Docs` for the paths it touched, because a merge made with the workflow token starts no push workflows.
   Those images are published but not deployed: the deploy steps above stay manual. A pull request whose
-  checks fail (a breaking major, say) simply stays open. `rust` and a new major of `node` in the Dockerfile
-  are ignored: the toolchain is pinned by `rust-toolchain.toml` and the web build targets Node 26.
+  checks fail (a breaking major, say) simply stays open, and so does one that touches `web/` until the
+  `playwright` check of `e2e.yml` has succeeded on its head commit (a missing or skipped run does not count).
+  `rust` and a new major of `node` in the Dockerfile are ignored: the toolchain is pinned by
+  `rust-toolchain.toml` and the web build targets Node 26.
 - Held below the latest release since 2026-12-22: `reqwest` at `=0.13.4` (0.13.5 counts the time the consumer does
   not poll a body against `read_timeout`, so throttled downloads break) and `sea-orm` 1.1 (`sqlmig` needs a release
   on sea-orm 2.0 first). Every `reqwest::Client` must be given a TLS configuration with
-  `tls_backend_preconfigured`, or building it panics. The browser specs do not run on pull requests: run
-  `corepack pnpm e2e` after a web dependency bump, a green pull request does not cover dialogs and focus.
+  `tls_backend_preconfigured`, or building it panics. The browser specs run on a pull request only when it
+  changes the web dependencies: after other work on dialogs or focus run `corepack pnpm e2e` yourself.
   pnpm refuses packages published less than a day ago, so a lockfile with one fails on a clean machine only.
 - Never ask for, print or store passwords, tokens or keys. Clients under test must not reach public hosts
   with credentials (cut them off from the internet).
@@ -237,9 +239,12 @@ repository is public: never commit secrets.
   pull requests read; what `main` and the `v*` tags publish is signed with cosign keyless and carries an SPDX SBOM
   and a provenance attestation, checked as `docs/install/container.md` says), `docs.yml` (builds the site,
   publishes it to GitHub Pages from `main`), `i18n.yml`, `codeql.yml` (CodeQL on `main`, weekly and on demand),
-  `e2e.yml` (the Playwright specs against a built server on `main`, nightly and on demand), `release.yml` (on a
+  `e2e.yml` (the Playwright specs against a built server on `main`, nightly, on demand and on pull requests that
+  change the web dependencies), `release.yml` (on a
   `v*` tag: checks the versions and creates the GitHub release) and `dependabot-automerge.yml`, on `ubuntu-latest`.
-  CodeQL and e2e do not run on pull requests, so the checks that the Dependabot merge waits for stay quick.
+  CodeQL does not run on pull requests, and e2e only on those that change `web/package.json`,
+  `web/pnpm-lock.yaml` or `web/pnpm-workspace.yaml`, so the checks that the Dependabot merge waits for stay quick
+  for everything else.
 
 ## Build and test
 - Rust, from the root: `cargo fmt --all --check`,
