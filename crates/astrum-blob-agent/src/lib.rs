@@ -88,13 +88,12 @@ pub fn tls(certificate: &Path, key: &Path) -> anyhow::Result<Arc<rustls::ServerC
     );
     let key = PrivateKeyDer::from_pem_slice(&read(key)?)
         .with_context(|| format!("{} holds no private key", key.display()))?;
-    let mut config = rustls::ServerConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_safe_default_protocol_versions()?
-    .with_no_client_auth()
-    .with_single_cert(chain, key)
-    .context("the certificate does not match its key")?;
+    let mut config =
+        rustls::ServerConfig::builder_with_provider(astrum_security::tls::ring_provider())
+            .with_safe_default_protocol_versions()?
+            .with_no_client_auth()
+            .with_single_cert(chain, key)
+            .context("the certificate does not match its key")?;
     config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
     Ok(Arc::new(config))
 }

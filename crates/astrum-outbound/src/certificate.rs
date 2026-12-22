@@ -257,7 +257,7 @@ pub async fn fetch(
         Some(_) => false,
         None => port == 25 || port == 587,
     };
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = astrum_security::tls::ring_provider();
     let capture = Arc::new(Capture {
         chain: Mutex::new(Vec::new()),
         schemes: provider

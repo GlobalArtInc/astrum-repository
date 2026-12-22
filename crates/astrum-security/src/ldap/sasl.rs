@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use hmac::{Hmac, KeyInit, Mac};
 use md5::{Digest, Md5};
-use rand::RngCore;
+use rand::Rng;
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{0}")]

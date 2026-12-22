@@ -1,7 +1,8 @@
-import { IconButton } from '@radix-ui/themes';
+import { IconButton, Theme } from '@radix-ui/themes';
 import { CircleAlert, CircleCheck, Info, X } from 'lucide-react';
 import { Toast } from 'radix-ui';
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useT } from '../i18n';
 import styles from './Toaster.module.css';
 
@@ -83,7 +84,12 @@ export function Toaster({ children }: { children: ReactNode }) {
             </Toast.Root>
           );
         })}
-        <Toast.Viewport className={styles.viewport} />
+        {createPortal(
+          <Theme>
+            <Toast.Viewport className={styles.viewport} />
+          </Theme>,
+          document.body,
+        )}
       </Toast.Provider>
     </ToastContext.Provider>
   );

@@ -1,6 +1,6 @@
 use astrum_db::revision;
 use chrono::{DateTime, Duration, FixedOffset, Utc};
-use rand::RngCore;
+use rand::Rng;
 use sea_orm::{
     ConnectionTrait, DatabaseTransaction, DbBackend, DbErr, QueryResult, SqlErr, Statement,
     TransactionTrait, TryGetError, Value,

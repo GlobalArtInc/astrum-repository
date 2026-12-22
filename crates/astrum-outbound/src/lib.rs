@@ -261,7 +261,7 @@ impl Snapshot {
         builder: reqwest::ClientBuilder,
         secrets: &SecretBox,
         options: &ClientOptions,
-    ) -> reqwest::ClientBuilder {
+    ) -> Result<reqwest::ClientBuilder, rustls::Error> {
         let timeout = self.timeout(options.timeout_seconds);
         let mut builder = builder
             .user_agent(self.user_agent(options.user_agent_suffix.as_deref()))
@@ -271,15 +271,21 @@ impl Snapshot {
         for proxy in self.proxies(secrets) {
             builder = builder.proxy(proxy);
         }
-        if options.use_trust_store {
-            match tls::http_client_config(&self.trust) {
-                Ok(config) => builder = builder.use_preconfigured_tls(config),
+        let trusted = match options.use_trust_store {
+            true => match tls::http_client_config(&self.trust) {
+                Ok(config) => Some(config),
                 Err(error) => {
-                    tracing::warn!(%error, "the truststore cannot be used; the system roots apply")
+                    tracing::warn!(%error, "the truststore cannot be used; the system roots apply");
+                    None
                 }
-            }
-        }
-        builder
+            },
+            false => None,
+        };
+        let config = match trusted {
+            Some(config) => config,
+            None => tls::system_http_client_config(&[])?,
+        };
+        Ok(builder.tls_backend_preconfigured(config))
     }
 }
 

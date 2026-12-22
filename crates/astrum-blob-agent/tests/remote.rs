@@ -107,7 +107,10 @@ fn files_under(dir: &Path) -> usize {
 async fn the_agent_answers_only_with_the_token() {
     let dir = tempfile::tempdir().unwrap();
     let address = start(dir.path(), None).await;
-    let client = reqwest::Client::new();
+    let client = reqwest::Client::builder()
+        .tls_backend_preconfigured(astrum_testkit::tls::client_config(&[]))
+        .build()
+        .unwrap();
     let url = format!("http://{address}/v1/status");
     assert_eq!(
         client.get(&url).send().await.unwrap().status(),

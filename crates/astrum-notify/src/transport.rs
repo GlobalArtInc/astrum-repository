@@ -137,11 +137,15 @@ impl Transport<'_> {
         secrets: &Secrets,
         guarded: bool,
     ) -> Result<reqwest::Client, DeliveryError> {
+        let tls = astrum_security::tls::system_http_client_config(&[]).map_err(|error| {
+            DeliveryError::permanent(format!("Could not prepare the request: {error}"))
+        })?;
         let mut builder = reqwest::Client::builder()
             .user_agent(format!("Astrum/{}", env!("CARGO_PKG_VERSION")))
             .connect_timeout(CONNECT_TIMEOUT)
             .timeout(TIMEOUT)
-            .redirect(reqwest::redirect::Policy::none());
+            .redirect(reqwest::redirect::Policy::none())
+            .tls_backend_preconfigured(tls);
         builder = match &channel.proxy {
             Proxy::Global | Proxy::Direct => {
                 let builder = builder.no_proxy();

@@ -4,7 +4,7 @@ use aes_gcm::aead::{Aead, KeyInit};
 use aes_gcm::{Aes256Gcm, Key, Nonce};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use rand::RngCore;
+use rand::Rng;
 
 const PREFIX: &str = "astrum:v1:";
 const NONCE: usize = 12;
@@ -48,7 +48,7 @@ impl std::fmt::Debug for SecretBox {
 impl SecretBox {
     pub fn from_key(key: [u8; KEY]) -> Self {
         Self {
-            cipher: Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(&key)),
+            cipher: Aes256Gcm::new(&Key::<Aes256Gcm>::from(key)),
         }
     }
 
@@ -87,7 +87,7 @@ impl SecretBox {
         rand::rng().fill_bytes(&mut nonce);
         let sealed = self
             .cipher
-            .encrypt(Nonce::from_slice(&nonce), plain.as_bytes())
+            .encrypt(&Nonce::from(nonce), plain.as_bytes())
             .expect("AES-GCM encrypts any input of sane length");
         let mut out = Vec::with_capacity(NONCE + sealed.len());
         out.extend_from_slice(&nonce);
@@ -104,9 +104,10 @@ impl SecretBox {
             return Err(SecretError::NotSealed);
         }
         let (nonce, body) = bytes.split_at(NONCE);
+        let nonce: [u8; NONCE] = nonce.try_into().map_err(|_| SecretError::NotSealed)?;
         let plain = self
             .cipher
-            .decrypt(Nonce::from_slice(nonce), body)
+            .decrypt(&Nonce::from(nonce), body)
             .map_err(|_| SecretError::Open)?;
         String::from_utf8(plain).map_err(|_| SecretError::Open)
     }
@@ -153,6 +154,19 @@ mod tests {
             first.open("astrum:v1:AAAA"),
             Err(SecretError::NotSealed)
         ));
+    }
+
+    #[test]
+    fn secrets_sealed_by_earlier_releases_still_open() {
+        let key: [u8; KEY] = core::array::from_fn(|index| index as u8);
+        let stored =
+            "astrum:v1:Gyg110mS46JkQtakEqo5Tv4BDkjN51zftEeoz9Y4FRA+ZyRDdLlqVtyHLK8ozWL7fJU2a1Q=";
+        let secrets = SecretBox::from_key(key);
+        assert_eq!(secrets.open(stored).unwrap(), "sealed before the upgrade");
+        let sealed = STANDARD
+            .decode(secrets.seal("abc").strip_prefix(PREFIX).unwrap())
+            .unwrap();
+        assert_eq!(sealed.len(), NONCE + 3 + 16);
     }
 
     #[test]

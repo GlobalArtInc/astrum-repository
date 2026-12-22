@@ -9,7 +9,6 @@ publish.workspace = true
 async-trait.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tracing.workspace = true
 
 [dev-dependencies]
 tokio.workspace = true

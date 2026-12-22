@@ -124,7 +124,7 @@ impl SoftPasskey {
     }
 
     fn cose_key(&self) -> Vec<u8> {
-        let point = self.key.verifying_key().to_encoded_point(false);
+        let point = self.key.verifying_key().to_sec1_point(false);
         let (x, y) = (
             point.x().expect("an uncompressed point has x"),
             point.y().expect("an uncompressed point has y"),

@@ -5,7 +5,7 @@ members = ["crates/*"]
 [workspace.package]
 version = "3.2.0"
 edition = "2024"
-rust-version = "1.98"
+rust-version = "1.100"
 publish = false
 repository = "https://github.com/GlobalArtInc/astrum-repository"
 
@@ -71,21 +71,20 @@ astrum-repo = { path = "crates/astrum-repo" }
 astrum-sbom = { path = "crates/astrum-sbom" }
 astrum-scan = { path = "crates/astrum-scan" }
 astrum-security = { path = "crates/astrum-security" }
-astrum-server = { path = "crates/astrum-server" }
 astrum-signature = { path = "crates/astrum-signature" }
 astrum-tasks = { path = "crates/astrum-tasks" }
 astrum-testkit = { path = "crates/astrum-testkit" }
 
 aes = "0.9"
-aes-gcm = "0.10"
+aes-gcm = "0.11"
 anyhow = "1"
-argon2 = { version = "0.5", features = ["std"] }
+argon2 = "0.6"
 async-trait = "0.1"
 aws-config = { version = "1", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
 aws-sdk-s3 = { version = "1", default-features = false, features = ["rt-tokio", "http-1x", "behavior-version-latest"] }
 aws-smithy-http-client = { version = "1", features = ["rustls-ring"] }
 axum = "0.8"
-base64 = "0.22"
+base64 = "0.23"
 bzip2 = "0.6"
 bytes = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
@@ -107,19 +106,17 @@ md-5 = "0.11"
 migrator = { package = "sqlmig", version = "0.2.1" }
 mime_guess = "2"
 multer = "3"
-p256 = "0.13"
+p256 = "0.14"
 percent-encoding = "2"
-pgp = { version = "0.21", default-features = false }
+pgp = { version = "0.23", default-features = false }
 prost = "0.14"
 qrcode = { version = "0.15", default-features = false, features = ["svg"] }
-quick-xml = "0.42"
-rand = "0.9"
-rand_core06 = { package = "rand_core", version = "0.6", features = ["getrandom"] }
-rand08 = { package = "rand", version = "0.8" }
+quick-xml = "0.43"
+rand = "0.10"
 rcgen = "0.14"
 regex = "1"
 regex-syntax = "0.8"
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "stream", "http2", "socks"] }
+reqwest = { version = "=0.13.4", default-features = false, features = ["rustls-no-provider", "stream", "http2", "socks"] }
 ring = "0.17"
 rsa = { version = "0.10", features = ["pkcs1v15"] }
 rustix = { version = "1", features = ["fs"] }
@@ -135,7 +132,7 @@ serde_json = "1"
 serde_norway = "0.9"
 sha1 = "0.11"
 sha2 = "0.11"
-sha3 = "0.10"
+shake = "0.1"
 subtle = "2"
 tar = { version = "0.4", default-features = false }
 tempfile = "3"
@@ -150,7 +147,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 url = "2"
 uuid = { version = "1", features = ["v4", "serde"] }
-webauthn-rs = { version = "=0.6.2", features = ["danger-allow-state-serialisation"] }
+webauthn-rs = { version = "=0.6.3", features = ["danger-allow-state-serialisation"] }
 x509-parser = "0.18"
 zeroize = "1"
 

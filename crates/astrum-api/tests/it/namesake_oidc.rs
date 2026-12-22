@@ -67,6 +67,7 @@ async fn sign_in(fixture: &Fixture) -> Reply {
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .no_proxy()
+        .tls_backend_preconfigured(astrum_testkit::tls::client_config(&[]))
         .build()
         .unwrap();
     let response = client.get(location(&start)).send().await.unwrap();

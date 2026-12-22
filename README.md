@@ -44,7 +44,8 @@ https://astrum.globalart.dev, whose source is [`docs/`](docs/README.md).
 Requirements:
 
 - the Rust toolchain named in `rust-toolchain.toml` (rustup installs it) and a C compiler
-- Node.js 22 with corepack (pnpm is pinned in `web/package.json`)
+- Node.js 26 with corepack (pnpm is pinned in `web/package.json`; Node.js 25 and newer do not ship corepack,
+  install it with `npm install --global corepack`)
 - PostgreSQL 16 or newer, for the tests and for running the server
 
 ```shell

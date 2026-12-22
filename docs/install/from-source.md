@@ -6,7 +6,8 @@ tree; the container image does exactly this, see the `Dockerfile` at the root.
 ## Build
 
 You need the Rust toolchain named in `rust-toolchain.toml` (rustup installs it on the first `cargo` call),
-a C compiler, and Node.js 22 with corepack for the web interface.
+a C compiler, and Node.js 26 with corepack for the web interface (Node.js 25 and newer do not ship
+corepack: install it with `npm install --global corepack`).
 
 ```shell
 cargo build --release --locked --bin astrum

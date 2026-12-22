@@ -6,6 +6,8 @@ use pgp::composed::{
 use pgp::crypto::hash::HashAlgorithm;
 use pgp::ser::Serialize;
 use pgp::types::{KeyDetails, Password};
+use rand::rand_core::UnwrapErr;
+use rand::rngs::SysRng;
 
 #[derive(Clone, Debug)]
 pub struct PublicKey {
@@ -48,7 +50,8 @@ pub fn read_public_key(data: &[u8]) -> Result<PublicKey, String> {
 }
 
 pub fn read_signing_key(text: &str, passphrase: Option<&str>) -> Result<SigningKey, String> {
-    let (secret, _) = SignedSecretKey::from_string(text.trim())
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text).trim();
+    let (secret, _) = SignedSecretKey::from_string(text)
         .map_err(|error| format!("not an OpenPGP secret key: {error}"))?;
     let password = Password::from(passphrase.unwrap_or_default());
     let signing = SigningKey {
@@ -67,7 +70,7 @@ pub fn read_signing_key(text: &str, passphrase: Option<&str>) -> Result<SigningK
 
 impl SigningKey {
     pub fn sign(&self, document: &[u8]) -> Result<Vec<u8>, String> {
-        let rng = rand_core06::OsRng;
+        let mut rng = UnwrapErr(SysRng);
         let subkey = self.secret.secret_subkeys.iter().find(|subkey| {
             subkey
                 .signatures
@@ -76,14 +79,14 @@ impl SigningKey {
         });
         let signature = match subkey {
             Some(subkey) => DetachedSignature::sign_binary_data(
-                rng,
+                &mut rng,
                 &subkey.key,
                 &self.password,
                 HashAlgorithm::Sha256,
                 document,
             ),
             None => DetachedSignature::sign_binary_data(
-                rng,
+                &mut rng,
                 &self.secret.primary_key,
                 &self.password,
                 HashAlgorithm::Sha256,
@@ -148,5 +151,94 @@ mod tests {
         assert_eq!(parsed.key_id, key.public.key_id);
         assert!(read_signing_key(SECRET, Some("wrong")).is_err());
         assert!(read_public_key(b"garbage").is_err());
+    }
+
+    use astrum_testkit::openpgp::{PASSPHRASE, RPGP_KEY, RPGP_PROTECTED_KEY, gpgv};
+    use pgp::crypto::public_key::PublicKeyAlgorithm;
+
+    const PUBLIC: &str = include_str!("../tests/data/public.asc");
+    const SUMS: &[u8] = b"sums\n";
+    const STORED: [(&str, Option<&str>, &str, &str, PublicKeyAlgorithm); 3] = [
+        (
+            RPGP_KEY,
+            None,
+            "51AEAB38D4A0EEEC",
+            "6a05ed062d44459ad38a33094abf140b2cb3839e37eed6055de008e4657488ee",
+            PublicKeyAlgorithm::EdDSALegacy,
+        ),
+        (
+            RPGP_PROTECTED_KEY,
+            Some(PASSPHRASE),
+            "642E7B9F15037480",
+            "d8040bba95843260d098085cef8858703f7f0b917cf472d7ba4c39dec3ca3ff8",
+            PublicKeyAlgorithm::EdDSALegacy,
+        ),
+        (
+            SECRET,
+            Some("probe-passphrase"),
+            "4DDEF3A77A2B322C",
+            "87a5917bac42875bded4ba1d311439989db5608cb72e13b705c0ea3a1de1054a",
+            PublicKeyAlgorithm::RSA,
+        ),
+    ];
+
+    #[test]
+    fn keys_stored_with_leading_whitespace_or_a_bom_still_load() {
+        let (armored, passphrase, key_id, ..) = STORED[0];
+        let key = read_signing_key(&format!(" \t{armored}"), passphrase).unwrap();
+        assert_eq!(key.public.key_id, key_id);
+        let key = read_signing_key(&format!("\u{feff}{armored}"), passphrase).unwrap();
+        assert_eq!(key.public.key_id, key_id);
+    }
+
+    #[test]
+    fn keys_stored_by_earlier_releases_or_made_by_gpg_still_sign() {
+        use sha2::{Digest, Sha256};
+        for (armored, passphrase, key_id, public_digest, algorithm) in STORED {
+            if passphrase.is_some() {
+                assert!(read_signing_key(armored, None).is_err());
+                assert!(read_signing_key(armored, Some("wrong")).is_err());
+            }
+            let key = read_signing_key(armored, passphrase).unwrap();
+            assert_eq!(key.public.key_id, key_id);
+            assert_eq!(
+                hex::encode(Sha256::digest(&key.public.armored)),
+                public_digest
+            );
+            let signature = key.sign(SUMS).unwrap();
+            assert!(verify(SUMS, &signature, &key.public.armored));
+            let signature = &read_signature(&signature).unwrap().signature;
+            assert_eq!(signature.version(), pgp::packet::SignatureVersion::V4);
+            assert_eq!(signature.typ(), Some(pgp::packet::SignatureType::Binary));
+            assert_eq!(signature.hash_alg(), Some(HashAlgorithm::Sha256));
+            assert_eq!(
+                signature.config().map(|config| config.pub_alg),
+                Some(algorithm)
+            );
+        }
+    }
+
+    #[test]
+    fn signatures_made_by_gpg_still_verify() {
+        let signature = include_bytes!("../tests/data/gpg.sig");
+        assert!(verify(SUMS, signature, PUBLIC));
+        assert!(!verify(b"sums!\n", signature, PUBLIC));
+        assert!(!verify(SUMS, signature, OTHER_PUBLIC));
+    }
+
+    #[test]
+    fn gpg_accepts_the_public_key_and_the_signatures() {
+        for (armored, passphrase, ..) in STORED {
+            let key = read_signing_key(armored, passphrase).unwrap();
+            let signature = key.sign(SUMS).unwrap();
+            let Some(accepted) = gpgv(&key.public.armored, &signature, Some(SUMS)) else {
+                return;
+            };
+            assert!(accepted);
+            assert_eq!(
+                gpgv(&key.public.armored, &signature, Some(b"sums!\n")),
+                Some(false)
+            );
+        }
     }
 }

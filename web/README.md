@@ -1,6 +1,6 @@
 # Astrum Repository web UI
 
-React 19, TypeScript (strict), Vite, Radix Themes, React Router 7, TanStack Query, Biome, Vitest and
+React 19, TypeScript (strict), Vite, Radix Themes, React Router 8, TanStack Query, Biome, Vitest and
 Playwright. The Rust server serves the built `dist/` (see `web.dir` / `ASTRUM_WEB_DIR`).
 
 ```sh

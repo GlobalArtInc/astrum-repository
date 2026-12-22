@@ -3,6 +3,8 @@ use std::sync::Arc;
 use astrum_outbound::{ClientOptions, Snapshot};
 use astrum_repo::config::Repository;
 use astrum_security::SecretBox;
+
+use crate::ContentError;
 pub(crate) use astrum_security::ssrf::{Guard, GuardedResolver, literal_allowed};
 
 const MAX_REDIRECTS: usize = 10;
@@ -12,7 +14,7 @@ pub(crate) fn build(
     guard: Arc<Guard>,
     outbound: &Snapshot,
     secrets: &SecretBox,
-) -> Result<reqwest::Client, reqwest::Error> {
+) -> Result<reqwest::Client, ContentError> {
     let connection = repository
         .attributes
         .http_client
@@ -37,7 +39,9 @@ pub(crate) fn build(
     });
     outbound
         .configure(reqwest::Client::builder(), secrets, &options)
+        .map_err(ContentError::internal)?
         .redirect(redirects)
         .dns_resolver(Arc::new(GuardedResolver::new(guard)))
         .build()
+        .map_err(ContentError::internal)
 }

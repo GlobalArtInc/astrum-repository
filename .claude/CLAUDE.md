@@ -129,7 +129,8 @@ repository is public: never commit secrets.
   (`HTTPS_PROXY`), only the HTTP settings; the SSRF page exists only in the new UI and is kept out of the
   settings hub; storing uploaded maven checksum files.
 - A fresh environment needs: the Rust toolchain of `rust-toolchain.toml`; PostgreSQL for tests
-  (`ASTRUM_TEST_DATABASE_URL`; 16 or 18 both work); Node 22 with corepack pnpm for `web/`; Chromium for
+  (`ASTRUM_TEST_DATABASE_URL`; 16 or 18 both work); Node 26 with corepack pnpm for `web/` (Node 25 and newer
+  do not ship corepack: `npm install --global corepack`); Chromium for
   Playwright at `/opt/pw-browsers/chromium` or `ASTRUM_E2E_CHROMIUM` (on Ubuntu 26.04 `playwright install`
   refuses the OS, but its downloaded chromium-1140 runs: symlink
   `~/.cache/ms-playwright/chromium-1140/chrome-linux/chrome`); `gh` logged in for workflow dispatch; infra
@@ -192,7 +193,13 @@ repository is public: never commit secrets.
   and `Docs` for the paths it touched, because a merge made with the workflow token starts no push workflows.
   Those images are published but not deployed: the deploy steps above stay manual. A pull request whose
   checks fail (a breaking major, say) simply stays open. `rust` and a new major of `node` in the Dockerfile
-  are ignored: the toolchain is pinned by `rust-toolchain.toml` and the web build targets Node 22.
+  are ignored: the toolchain is pinned by `rust-toolchain.toml` and the web build targets Node 26.
+- Held below the latest release since 2026-12-22: `reqwest` at `=0.13.4` (0.13.5 counts the time the consumer does
+  not poll a body against `read_timeout`, so throttled downloads break) and `sea-orm` 1.1 (`sqlmig` needs a release
+  on sea-orm 2.0 first). Every `reqwest::Client` must be given a TLS configuration with
+  `tls_backend_preconfigured`, or building it panics. The browser specs do not run on pull requests: run
+  `corepack pnpm e2e` after a web dependency bump, a green pull request does not cover dialogs and focus.
+  pnpm refuses packages published less than a day ago, so a lockfile with one fails on a clean machine only.
 - Never ask for, print or store passwords, tokens or keys. Clients under test must not reach public hosts
   with credentials (cut them off from the internet).
 - Licence attribution lives only in LICENSE/NOTICE, never in file headers. Never copy code from other

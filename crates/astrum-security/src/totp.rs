@@ -1,7 +1,7 @@
 use hmac::{Hmac, KeyInit, Mac};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
-use rand::TryRngCore;
-use rand::rngs::OsRng;
+use rand::TryRng;
+use rand::rngs::SysRng;
 use sha1::Sha1;
 use subtle::{Choice, ConditionallySelectable, ConstantTimeEq};
 use zeroize::Zeroize;
@@ -34,7 +34,7 @@ pub struct TotpSecret {
 impl TotpSecret {
     pub fn generate() -> Self {
         let mut bytes = [0u8; SECRET_BYTES];
-        OsRng
+        SysRng
             .try_fill_bytes(&mut bytes)
             .expect("the operating system provides random bytes");
         Self { bytes }

@@ -82,22 +82,30 @@ impl Http {
                 attempt.follow()
             }
         });
-        let mut builder = reqwest::Client::builder()
+        let trusted = match trust_store {
+            Some(certificates) => match tls::http_client_config(certificates) {
+                Ok(config) => Some(config),
+                Err(error) => {
+                    tracing::warn!(%error, "the truststore cannot be used; the system roots apply");
+                    None
+                }
+            },
+            None => None,
+        };
+        let config = match trusted {
+            Some(config) => config,
+            None => tls::system_http_client_config(&[]).map_err(|error| {
+                OidcError::failed(format!("cannot build an HTTP client: {error}"))
+            })?,
+        };
+        let client = reqwest::Client::builder()
             .user_agent(format!("Astrum/{}", env!("CARGO_PKG_VERSION")))
             .connect_timeout(TIMEOUT)
             .timeout(TIMEOUT)
             .redirect(redirects)
             .no_proxy()
-            .dns_resolver(Arc::new(GuardedResolver::new(guard.clone())));
-        if let Some(certificates) = trust_store {
-            match tls::http_client_config(certificates) {
-                Ok(config) => builder = builder.use_preconfigured_tls(config),
-                Err(error) => {
-                    tracing::warn!(%error, "the truststore cannot be used; the system roots apply")
-                }
-            }
-        }
-        let client = builder
+            .dns_resolver(Arc::new(GuardedResolver::new(guard.clone())))
+            .tls_backend_preconfigured(config)
             .build()
             .map_err(|error| OidcError::failed(format!("cannot build an HTTP client: {error}")))?;
         Ok(Self { client, guard })

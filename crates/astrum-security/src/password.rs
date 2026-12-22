@@ -1,10 +1,11 @@
-use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
+use argon2::password_hash::phc::PasswordHash;
+use argon2::password_hash::{PasswordHasher, PasswordVerifier};
 use argon2::{Algorithm, Argon2, Params, Version};
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD};
 use hmac::{Hmac, Mac};
 use md5::Md5;
-use rand::RngCore;
+use rand::Rng;
 use sha1::Sha1;
 use sha2::{Digest, Sha256, Sha512};
 use subtle::ConstantTimeEq;
@@ -32,9 +33,8 @@ pub(crate) fn argon2() -> Argon2<'static> {
 pub fn hash(password: &str) -> String {
     let mut salt = [0u8; 16];
     rand::rng().fill_bytes(&mut salt);
-    let salt = SaltString::encode_b64(&salt).expect("sixteen bytes make a valid salt");
     argon2()
-        .hash_password(password.as_bytes(), &salt)
+        .hash_password_with_salt(password.as_bytes(), &salt)
         .expect("argon2 accepts any password with the default parameters")
         .to_string()
 }
@@ -275,6 +275,38 @@ mod tests {
         assert_ne!(first, second);
         assert_eq!(verify(&first, "correct horse"), Verified::Match);
         assert_eq!(verify(&first, "correct horsE"), Verified::Mismatch);
+    }
+
+    #[test]
+    fn argon2id_hashes_stored_by_earlier_releases_still_verify() {
+        let current = "$argon2id$v=19$m=19456,t=2,p=1$AQ40vNCWNrHJicaAqex9zw$iVx1ANgKicjGJm16ux5q6P+t/5fx4Uq4xtRSAj5cVRo";
+        let other_costs = "$argon2id$v=19$m=8192,t=3,p=2$FmSzAnJELSzbRyFfpprMLA$mKdshZQO6PIoeXiXS6eNHGCJTvA7hTMGIkUSoQ0Iks4";
+        assert_eq!(
+            verify(current, "correct horse battery staple"),
+            Verified::Match
+        );
+        assert_eq!(
+            verify(other_costs, "correct horse battery staple"),
+            Verified::MatchButOutdated
+        );
+        assert_eq!(
+            verify(current, "correct horse battery stapler"),
+            Verified::Mismatch
+        );
+        assert_eq!(
+            verify(other_costs, "correct horse battery stapler"),
+            Verified::Mismatch
+        );
+    }
+
+    #[test]
+    fn new_hashes_keep_the_argon2id_parameters() {
+        let fresh = hash("correct horse");
+        let parts: Vec<&str> = fresh.split('$').collect();
+        assert_eq!(parts[..4], ["", "argon2id", "v=19", "m=19456,t=2,p=1"]);
+        assert_eq!(STANDARD_NO_PAD.decode(parts[4]).unwrap().len(), 16);
+        assert_eq!(STANDARD_NO_PAD.decode(parts[5]).unwrap().len(), 32);
+        assert_eq!(parts.len(), 6);
     }
 
     #[test]

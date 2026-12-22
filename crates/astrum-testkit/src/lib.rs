@@ -1,5 +1,6 @@
 pub mod ldap;
 pub mod oidc;
+pub mod openpgp;
 pub mod s3;
 mod template;
 pub mod tls;

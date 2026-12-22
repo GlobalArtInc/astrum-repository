@@ -256,6 +256,7 @@ impl Client {
         };
         let http = outbound
             .configure(reqwest::Client::builder(), secrets, &options)
+            .map_err(|error| refused(&format!("the TLS settings could not be built: {error}")))?
             .redirect(Policy::none())
             .connect_timeout(CONNECT_TIMEOUT)
             .read_timeout(READ_BACKSTOP)

@@ -27,6 +27,7 @@ impl std::fmt::Debug for SigningKey {
 
 impl SigningKey {
     pub fn read(armored: &str, passphrase: Option<&str>) -> Result<SigningKey, String> {
+        let armored = armored.strip_prefix('\u{feff}').unwrap_or(armored).trim();
         let (key, _) = SignedSecretKey::from_string(armored).map_err(|error| {
             format!("the signing key is not an armored PGP private key: {error}")
         })?;
@@ -51,7 +52,7 @@ impl SigningKey {
 
     pub fn sign(&self, data: &[u8]) -> Result<Vec<u8>, String> {
         let signature = DetachedSignature::sign_binary_data(
-            rand08::thread_rng(),
+            &mut rand::rng(),
             &self.key.primary_key,
             &self.password,
             HashAlgorithm::Sha256,
@@ -137,5 +138,82 @@ mod tests {
                 .starts_with("-----BEGIN PGP PUBLIC KEY BLOCK-----")
         );
         assert!(SigningKey::read("garbage", None).is_err());
+    }
+
+    use astrum_testkit::openpgp::{GPG_KEY, PASSPHRASE, RPGP_KEY, RPGP_PROTECTED_KEY, gpgv};
+
+    const STORED: [(&str, Option<&str>, &str, &str); 3] = [
+        (
+            RPGP_KEY,
+            None,
+            "92ab379ea9ee704affa1a4df51aeab38d4a0eeec",
+            "6a05ed062d44459ad38a33094abf140b2cb3839e37eed6055de008e4657488ee",
+        ),
+        (
+            RPGP_PROTECTED_KEY,
+            Some(PASSPHRASE),
+            "d98201cc84c906fee2a8bfe4642e7b9f15037480",
+            "d8040bba95843260d098085cef8858703f7f0b917cf472d7ba4c39dec3ca3ff8",
+        ),
+        (
+            GPG_KEY,
+            Some(PASSPHRASE),
+            "ba684df6ff73f51c1b4d6917b3abb179fbb37400",
+            "a8998e6349dd33a562ad2a69d86f181151179317f6c7eba30b5b9d30e8888569",
+        ),
+    ];
+    const REPOMD: &[u8] = b"<repomd/>";
+
+    #[test]
+    fn keys_stored_with_leading_whitespace_still_load() {
+        let (armored, passphrase, fingerprint, _) = STORED[0];
+        let key = SigningKey::read(&format!(" \t{armored}"), passphrase).unwrap();
+        assert_eq!(key.fingerprint, fingerprint);
+        let key = SigningKey::read(&format!("\u{feff}{armored}"), passphrase).unwrap();
+        assert_eq!(key.fingerprint, fingerprint);
+    }
+
+    #[test]
+    fn keys_stored_by_earlier_releases_or_made_by_gpg_still_sign() {
+        use pgp::composed::SignedPublicKey;
+        use sha2::{Digest, Sha256};
+        for (armored, passphrase, fingerprint, public_digest) in STORED {
+            if passphrase.is_some() {
+                assert!(SigningKey::read(armored, None).is_err());
+                assert!(SigningKey::read(armored, Some("wrong")).is_err());
+            }
+            let key = SigningKey::read(armored, passphrase).unwrap();
+            assert_eq!(key.fingerprint, fingerprint);
+            assert_eq!(hex::encode(Sha256::digest(&key.public_key)), public_digest);
+            let public = String::from_utf8(key.public_key.clone()).unwrap();
+            let (public, _) = SignedPublicKey::from_string(&public).unwrap();
+            let signature = String::from_utf8(key.sign(REPOMD).unwrap()).unwrap();
+            let (signature, _) = DetachedSignature::from_string(&signature).unwrap();
+            signature.verify(&public, REPOMD).unwrap();
+            let signature = &signature.signature;
+            assert_eq!(signature.version(), pgp::packet::SignatureVersion::V4);
+            assert_eq!(signature.typ(), Some(pgp::packet::SignatureType::Binary));
+            assert_eq!(signature.hash_alg(), Some(HashAlgorithm::Sha256));
+            assert_eq!(
+                signature.config().map(|config| config.pub_alg),
+                Some(pgp::crypto::public_key::PublicKeyAlgorithm::EdDSALegacy)
+            );
+        }
+    }
+
+    #[test]
+    fn gpg_accepts_the_public_key_and_the_signatures() {
+        for (armored, passphrase, _, _) in STORED {
+            let key = SigningKey::read(armored, passphrase).unwrap();
+            let signature = key.sign(REPOMD).unwrap();
+            let Some(accepted) = gpgv(&key.public_key, &signature, Some(REPOMD)) else {
+                return;
+            };
+            assert!(accepted);
+            assert_eq!(
+                gpgv(&key.public_key, &signature, Some(b"<repomd />")),
+                Some(false)
+            );
+        }
     }
 }

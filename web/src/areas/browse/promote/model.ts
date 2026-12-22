@@ -7,14 +7,7 @@ export const CONFLICT_MODES = ['fail', 'skip', 'replace'] as const;
 export type ConflictMode = (typeof CONFLICT_MODES)[number];
 
 export type PromotionStatus =
-  | 'copied'
-  | 'unchanged'
-  | 'skipped'
-  | 'conflict'
-  | 'forbidden'
-  | 'notFound'
-  | 'unsupported'
-  | 'failed';
+  'copied' | 'unchanged' | 'skipped' | 'conflict' | 'forbidden' | 'notFound' | 'unsupported' | 'failed';
 
 export interface PromotionTarget {
   name: string;

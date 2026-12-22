@@ -15,7 +15,7 @@ use ldap3_proto::proto::{
     LdapSearchScope,
 };
 use md5::{Digest, Md5};
-use rand::RngCore;
+use rand::Rng;
 use rustls::pki_types::CertificateDer;
 use sha1::Sha1;
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
