@@ -27,7 +27,8 @@ impl std::fmt::Debug for SigningKey {
 
 impl SigningKey {
     pub fn read(armored: &str, passphrase: Option<&str>) -> Result<SigningKey, String> {
-        let (key, _) = SignedSecretKey::from_string(armored.trim()).map_err(|error| {
+        let armored = armored.strip_prefix('\u{feff}').unwrap_or(armored).trim();
+        let (key, _) = SignedSecretKey::from_string(armored).map_err(|error| {
             format!("the signing key is not an armored PGP private key: {error}")
         })?;
         let password = Password::from(passphrase.unwrap_or_default());
@@ -139,22 +140,23 @@ mod tests {
         assert!(SigningKey::read("garbage", None).is_err());
     }
 
-    const PASSPHRASE: &str = "fixture-passphrase";
+    use astrum_testkit::openpgp::{GPG_KEY, PASSPHRASE, RPGP_KEY, RPGP_PROTECTED_KEY, gpgv};
+
     const STORED: [(&str, Option<&str>, &str, &str); 3] = [
         (
-            include_str!("../tests/data/rpgp.asc"),
+            RPGP_KEY,
             None,
             "92ab379ea9ee704affa1a4df51aeab38d4a0eeec",
             "6a05ed062d44459ad38a33094abf140b2cb3839e37eed6055de008e4657488ee",
         ),
         (
-            include_str!("../tests/data/rpgp-protected.asc"),
+            RPGP_PROTECTED_KEY,
             Some(PASSPHRASE),
             "d98201cc84c906fee2a8bfe4642e7b9f15037480",
             "d8040bba95843260d098085cef8858703f7f0b917cf472d7ba4c39dec3ca3ff8",
         ),
         (
-            include_str!("../tests/data/gpg.asc"),
+            GPG_KEY,
             Some(PASSPHRASE),
             "ba684df6ff73f51c1b4d6917b3abb179fbb37400",
             "a8998e6349dd33a562ad2a69d86f181151179317f6c7eba30b5b9d30e8888569",
@@ -162,41 +164,12 @@ mod tests {
     ];
     const REPOMD: &[u8] = b"<repomd/>";
 
-    fn gpgv(public: &[u8], signature: &[u8], data: &[u8]) -> Option<bool> {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path();
-        std::fs::write(path.join("key.asc"), public).unwrap();
-        std::fs::write(path.join("signature"), signature).unwrap();
-        std::fs::write(path.join("data"), data).unwrap();
-        let dearmor = std::process::Command::new("gpg")
-            .arg("--homedir")
-            .arg(path)
-            .args(["--batch", "--dearmor", "--output"])
-            .arg(path.join("keyring"))
-            .arg(path.join("key.asc"))
-            .output()
-            .ok()?;
-        assert!(
-            dearmor.status.success(),
-            "{}",
-            String::from_utf8_lossy(&dearmor.stderr)
-        );
-        let verify = std::process::Command::new("gpgv")
-            .arg("--homedir")
-            .arg(path)
-            .arg("--keyring")
-            .arg(path.join("keyring"))
-            .arg(path.join("signature"))
-            .arg(path.join("data"))
-            .output()
-            .ok()?;
-        Some(verify.status.success())
-    }
-
     #[test]
     fn keys_stored_with_leading_whitespace_still_load() {
         let (armored, passphrase, fingerprint, _) = STORED[0];
         let key = SigningKey::read(&format!(" \t{armored}"), passphrase).unwrap();
+        assert_eq!(key.fingerprint, fingerprint);
+        let key = SigningKey::read(&format!("\u{feff}{armored}"), passphrase).unwrap();
         assert_eq!(key.fingerprint, fingerprint);
     }
 
@@ -233,13 +206,12 @@ mod tests {
         for (armored, passphrase, _, _) in STORED {
             let key = SigningKey::read(armored, passphrase).unwrap();
             let signature = key.sign(REPOMD).unwrap();
-            let Some(accepted) = gpgv(&key.public_key, &signature, REPOMD) else {
-                eprintln!("gpg is not installed; the interoperability check is skipped");
+            let Some(accepted) = gpgv(&key.public_key, &signature, Some(REPOMD)) else {
                 return;
             };
             assert!(accepted);
             assert_eq!(
-                gpgv(&key.public_key, &signature, b"<repomd />"),
+                gpgv(&key.public_key, &signature, Some(b"<repomd />")),
                 Some(false)
             );
         }

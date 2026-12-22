@@ -26,7 +26,8 @@ impl std::fmt::Debug for SigningKey {
 
 impl SigningKey {
     pub fn read(armored: &str, passphrase: Option<&str>) -> Result<SigningKey, String> {
-        let (key, _) = SignedSecretKey::from_string(armored.trim()).map_err(|error| {
+        let armored = armored.strip_prefix('\u{feff}').unwrap_or(armored).trim();
+        let (key, _) = SignedSecretKey::from_string(armored).map_err(|error| {
             format!("the signing key is not an armored PGP private key: {error}")
         })?;
         let password = Password::from(passphrase.unwrap_or_default());
@@ -148,78 +149,65 @@ mod tests {
         assert!(detached.starts_with("-----BEGIN PGP SIGNATURE-----"));
     }
 
-    const PASSPHRASE: &str = "fixture-passphrase";
-    const STORED: [(&str, Option<&str>, &str); 3] = [
+    use astrum_testkit::openpgp::{
+        GPG_KEY, GPG_RSA_KEY, PASSPHRASE, RPGP_KEY, RPGP_PROTECTED_KEY, gpgv,
+    };
+    use pgp::crypto::public_key::PublicKeyAlgorithm;
+
+    const STORED: [(&str, Option<&str>, &str, PublicKeyAlgorithm); 4] = [
         (
-            include_str!("../tests/data/rpgp.asc"),
+            RPGP_KEY,
             None,
             "92ab379ea9ee704affa1a4df51aeab38d4a0eeec",
+            PublicKeyAlgorithm::EdDSALegacy,
         ),
         (
-            include_str!("../tests/data/rpgp-protected.asc"),
+            RPGP_PROTECTED_KEY,
             Some(PASSPHRASE),
             "d98201cc84c906fee2a8bfe4642e7b9f15037480",
+            PublicKeyAlgorithm::EdDSALegacy,
         ),
         (
-            include_str!("../tests/data/gpg.asc"),
+            GPG_KEY,
             Some(PASSPHRASE),
             "ba684df6ff73f51c1b4d6917b3abb179fbb37400",
+            PublicKeyAlgorithm::EdDSALegacy,
+        ),
+        (
+            GPG_RSA_KEY,
+            Some(PASSPHRASE),
+            "5e1a82dd503a1e466d98f1a5ce194ba9d874e54e",
+            PublicKeyAlgorithm::RSA,
         ),
     ];
     const RELEASE: &str = "Suite: bookworm\n";
 
-    fn assert_format(signature: &pgp::packet::Signature, typ: pgp::packet::SignatureType) {
+    fn assert_format(
+        signature: &pgp::packet::Signature,
+        typ: pgp::packet::SignatureType,
+        algorithm: PublicKeyAlgorithm,
+    ) {
         assert_eq!(signature.version(), pgp::packet::SignatureVersion::V4);
         assert_eq!(signature.typ(), Some(typ));
         assert_eq!(signature.hash_alg(), Some(HashAlgorithm::Sha256));
         assert_eq!(
             signature.config().map(|config| config.pub_alg),
-            Some(pgp::crypto::public_key::PublicKeyAlgorithm::EdDSALegacy)
+            Some(algorithm)
         );
-    }
-
-    fn gpgv(public: &str, signature: &[u8], data: Option<&[u8]>) -> Option<bool> {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path();
-        std::fs::write(path.join("key.asc"), public).unwrap();
-        std::fs::write(path.join("signature"), signature).unwrap();
-        let dearmor = std::process::Command::new("gpg")
-            .arg("--homedir")
-            .arg(path)
-            .args(["--batch", "--dearmor", "--output"])
-            .arg(path.join("keyring"))
-            .arg(path.join("key.asc"))
-            .output()
-            .ok()?;
-        assert!(
-            dearmor.status.success(),
-            "{}",
-            String::from_utf8_lossy(&dearmor.stderr)
-        );
-        let mut verify = std::process::Command::new("gpgv");
-        verify
-            .arg("--homedir")
-            .arg(path)
-            .arg("--keyring")
-            .arg(path.join("keyring"))
-            .arg(path.join("signature"));
-        if let Some(data) = data {
-            std::fs::write(path.join("data"), data).unwrap();
-            verify.arg(path.join("data"));
-        }
-        Some(verify.output().ok()?.status.success())
     }
 
     #[test]
     fn keys_stored_with_leading_whitespace_still_load() {
-        let (armored, passphrase, fingerprint) = STORED[0];
+        let (armored, passphrase, fingerprint, _) = STORED[0];
         let key = SigningKey::read(&format!(" \t{armored}"), passphrase).unwrap();
+        assert_eq!(key.fingerprint, fingerprint);
+        let key = SigningKey::read(&format!("\u{feff}{armored}"), passphrase).unwrap();
         assert_eq!(key.fingerprint, fingerprint);
     }
 
     #[test]
     fn keys_stored_by_earlier_releases_or_made_by_gpg_still_sign() {
-        for (armored, passphrase, fingerprint) in STORED {
+        for (armored, passphrase, fingerprint, algorithm) in STORED {
             if passphrase.is_some() {
                 assert!(SigningKey::read(armored, None).is_err());
                 assert!(SigningKey::read(armored, Some("wrong")).is_err());
@@ -230,17 +218,25 @@ mod tests {
             let (message, _) =
                 CleartextSignedMessage::from_string(&key.clearsign(RELEASE).unwrap()).unwrap();
             message.verify(&public).unwrap();
-            assert_format(&message.signatures()[0], pgp::packet::SignatureType::Text);
+            assert_format(
+                &message.signatures()[0],
+                pgp::packet::SignatureType::Text,
+                algorithm,
+            );
             let detached = String::from_utf8(key.sign(RELEASE.as_bytes()).unwrap()).unwrap();
             let (detached, _) = DetachedSignature::from_string(&detached).unwrap();
             detached.verify(&public, RELEASE.as_bytes()).unwrap();
-            assert_format(&detached.signature, pgp::packet::SignatureType::Binary);
+            assert_format(
+                &detached.signature,
+                pgp::packet::SignatureType::Binary,
+                algorithm,
+            );
         }
     }
 
     #[test]
     fn gpg_accepts_the_release_signatures() {
-        for (armored, passphrase, _) in STORED {
+        for (armored, passphrase, ..) in STORED {
             let key = SigningKey::read(armored, passphrase).unwrap();
             let public = key
                 .key
@@ -249,7 +245,6 @@ mod tests {
                 .unwrap();
             let clearsigned = key.clearsign(RELEASE).unwrap();
             let Some(accepted) = gpgv(&public, clearsigned.as_bytes(), None) else {
-                eprintln!("gpg is not installed; the interoperability check is skipped");
                 return;
             };
             assert!(accepted);

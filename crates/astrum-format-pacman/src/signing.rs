@@ -29,7 +29,8 @@ impl std::fmt::Debug for SigningKey {
 
 impl SigningKey {
     pub fn read(armored: &str, passphrase: Option<&str>) -> Result<SigningKey, String> {
-        let (key, _) = SignedSecretKey::from_string(armored.trim()).map_err(|error| {
+        let armored = armored.strip_prefix('\u{feff}').unwrap_or(armored).trim();
+        let (key, _) = SignedSecretKey::from_string(armored).map_err(|error| {
             format!("the signing key is not an armored PGP private key: {error}")
         })?;
         let password = Password::from(passphrase.unwrap_or_default());
@@ -156,22 +157,23 @@ mod tests {
         assert_eq!(binary_signature(b"not a signature"), None);
     }
 
-    const PASSPHRASE: &str = "fixture-passphrase";
+    use astrum_testkit::openpgp::{GPG_KEY, PASSPHRASE, RPGP_KEY, RPGP_PROTECTED_KEY, gpgv};
+
     const STORED: [(&str, Option<&str>, &str, &str); 3] = [
         (
-            include_str!("../tests/data/rpgp.asc"),
+            RPGP_KEY,
             None,
             "92AB379EA9EE704AFFA1A4DF51AEAB38D4A0EEEC",
             "6a05ed062d44459ad38a33094abf140b2cb3839e37eed6055de008e4657488ee",
         ),
         (
-            include_str!("../tests/data/rpgp-protected.asc"),
+            RPGP_PROTECTED_KEY,
             Some(PASSPHRASE),
             "D98201CC84C906FEE2A8BFE4642E7B9F15037480",
             "d8040bba95843260d098085cef8858703f7f0b917cf472d7ba4c39dec3ca3ff8",
         ),
         (
-            include_str!("../tests/data/gpg.asc"),
+            GPG_KEY,
             Some(PASSPHRASE),
             "BA684DF6FF73F51C1B4D6917B3ABB179FBB37400",
             "a8998e6349dd33a562ad2a69d86f181151179317f6c7eba30b5b9d30e8888569",
@@ -179,41 +181,12 @@ mod tests {
     ];
     const DATABASE: &[u8] = b"database";
 
-    fn gpgv(public: &[u8], signature: &[u8], data: &[u8]) -> Option<bool> {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path();
-        std::fs::write(path.join("key.asc"), public).unwrap();
-        std::fs::write(path.join("signature"), signature).unwrap();
-        std::fs::write(path.join("data"), data).unwrap();
-        let dearmor = std::process::Command::new("gpg")
-            .arg("--homedir")
-            .arg(path)
-            .args(["--batch", "--dearmor", "--output"])
-            .arg(path.join("keyring"))
-            .arg(path.join("key.asc"))
-            .output()
-            .ok()?;
-        assert!(
-            dearmor.status.success(),
-            "{}",
-            String::from_utf8_lossy(&dearmor.stderr)
-        );
-        let verify = std::process::Command::new("gpgv")
-            .arg("--homedir")
-            .arg(path)
-            .arg("--keyring")
-            .arg(path.join("keyring"))
-            .arg(path.join("signature"))
-            .arg(path.join("data"))
-            .output()
-            .ok()?;
-        Some(verify.status.success())
-    }
-
     #[test]
     fn keys_stored_with_leading_whitespace_still_load() {
         let (armored, passphrase, fingerprint, _) = STORED[0];
         let key = SigningKey::read(&format!(" \t{armored}"), passphrase).unwrap();
+        assert_eq!(key.fingerprint, fingerprint);
+        let key = SigningKey::read(&format!("\u{feff}{armored}"), passphrase).unwrap();
         assert_eq!(key.fingerprint, fingerprint);
     }
 
@@ -249,12 +222,14 @@ mod tests {
         for (armored, passphrase, _, _) in STORED {
             let key = SigningKey::read(armored, passphrase).unwrap();
             let signature = key.sign(DATABASE).unwrap();
-            let Some(accepted) = gpgv(&key.public_key, &signature, DATABASE) else {
-                eprintln!("gpg is not installed; the interoperability check is skipped");
+            let Some(accepted) = gpgv(&key.public_key, &signature, Some(DATABASE)) else {
                 return;
             };
             assert!(accepted);
-            assert_eq!(gpgv(&key.public_key, &signature, b"other"), Some(false));
+            assert_eq!(
+                gpgv(&key.public_key, &signature, Some(b"other")),
+                Some(false)
+            );
         }
     }
 }

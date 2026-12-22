@@ -50,7 +50,8 @@ pub fn read_public_key(data: &[u8]) -> Result<PublicKey, String> {
 }
 
 pub fn read_signing_key(text: &str, passphrase: Option<&str>) -> Result<SigningKey, String> {
-    let (secret, _) = SignedSecretKey::from_string(text.trim())
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text).trim();
+    let (secret, _) = SignedSecretKey::from_string(text)
         .map_err(|error| format!("not an OpenPGP secret key: {error}"))?;
     let password = Password::from(passphrase.unwrap_or_default());
     let signing = SigningKey {
@@ -152,21 +153,21 @@ mod tests {
         assert!(read_public_key(b"garbage").is_err());
     }
 
+    use astrum_testkit::openpgp::{PASSPHRASE, RPGP_KEY, RPGP_PROTECTED_KEY, gpgv};
     use pgp::crypto::public_key::PublicKeyAlgorithm;
 
     const PUBLIC: &str = include_str!("../tests/data/public.asc");
-    const PASSPHRASE: &str = "fixture-passphrase";
     const SUMS: &[u8] = b"sums\n";
     const STORED: [(&str, Option<&str>, &str, &str, PublicKeyAlgorithm); 3] = [
         (
-            include_str!("../tests/data/rpgp.asc"),
+            RPGP_KEY,
             None,
             "51AEAB38D4A0EEEC",
             "6a05ed062d44459ad38a33094abf140b2cb3839e37eed6055de008e4657488ee",
             PublicKeyAlgorithm::EdDSALegacy,
         ),
         (
-            include_str!("../tests/data/rpgp-protected.asc"),
+            RPGP_PROTECTED_KEY,
             Some(PASSPHRASE),
             "642E7B9F15037480",
             "d8040bba95843260d098085cef8858703f7f0b917cf472d7ba4c39dec3ca3ff8",
@@ -181,35 +182,13 @@ mod tests {
         ),
     ];
 
-    fn gpgv(public: &str, signature: &[u8], data: &[u8]) -> Option<bool> {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path();
-        std::fs::write(path.join("key.asc"), public).unwrap();
-        std::fs::write(path.join("signature"), signature).unwrap();
-        std::fs::write(path.join("data"), data).unwrap();
-        let dearmor = std::process::Command::new("gpg")
-            .arg("--homedir")
-            .arg(path)
-            .args(["--batch", "--dearmor", "--output"])
-            .arg(path.join("keyring"))
-            .arg(path.join("key.asc"))
-            .output()
-            .ok()?;
-        assert!(
-            dearmor.status.success(),
-            "{}",
-            String::from_utf8_lossy(&dearmor.stderr)
-        );
-        let verify = std::process::Command::new("gpgv")
-            .arg("--homedir")
-            .arg(path)
-            .arg("--keyring")
-            .arg(path.join("keyring"))
-            .arg(path.join("signature"))
-            .arg(path.join("data"))
-            .output()
-            .ok()?;
-        Some(verify.status.success())
+    #[test]
+    fn keys_stored_with_leading_whitespace_or_a_bom_still_load() {
+        let (armored, passphrase, key_id, ..) = STORED[0];
+        let key = read_signing_key(&format!(" \t{armored}"), passphrase).unwrap();
+        assert_eq!(key.public.key_id, key_id);
+        let key = read_signing_key(&format!("\u{feff}{armored}"), passphrase).unwrap();
+        assert_eq!(key.public.key_id, key_id);
     }
 
     #[test]
@@ -252,13 +231,12 @@ mod tests {
         for (armored, passphrase, ..) in STORED {
             let key = read_signing_key(armored, passphrase).unwrap();
             let signature = key.sign(SUMS).unwrap();
-            let Some(accepted) = gpgv(&key.public.armored, &signature, SUMS) else {
-                eprintln!("gpg is not installed; the interoperability check is skipped");
+            let Some(accepted) = gpgv(&key.public.armored, &signature, Some(SUMS)) else {
                 return;
             };
             assert!(accepted);
             assert_eq!(
-                gpgv(&key.public.armored, &signature, b"sums!\n"),
+                gpgv(&key.public.armored, &signature, Some(b"sums!\n")),
                 Some(false)
             );
         }

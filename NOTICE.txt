@@ -48,8 +48,8 @@ Cargo.lock; a full list comes from `cargo tree -p astrum-server -e normal
   - MIT License, Apache License 2.0, or both: the large majority of the
     crates, among them tokio, axum, hyper, reqwest, rustls, sea-orm, sqlx,
     serde and tracing.
-  - BSD-3-Clause: curve25519-dalek, ed25519-dalek, x25519-dalek, cx448,
-    subtle, and matchit (with MIT).
+  - BSD-3-Clause: curve25519-dalek, ed25519-dalek, x25519-dalek, subtle, and
+    matchit (with MIT).
   - ISC License: ring (with Apache-2.0), rustls-webpki, untrusted, sqlmig.
   - Zlib License: foldhash, zlib-rs. bzip2-1.0.6 licence: libbz2-rs-sys.
   - 0BSD, Unlicense or MIT: adler2, memchr, aho-corasick, byteorder.
