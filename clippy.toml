@@ -1,0 +1,4 @@
+disallowed-methods = [
+    { path = "reqwest::Client::new", reason = "panics without a TLS configuration; use builder().tls_backend_preconfigured(..)" },
+    { path = "reqwest::get", reason = "panics without a TLS configuration" },
+]
