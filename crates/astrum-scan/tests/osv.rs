@@ -63,7 +63,7 @@ fn stats(outcome: Outcome) -> osv::Stats {
 
 async fn count(db: &Database, sql: &str) -> i64 {
     db.conn()
-        .query_one(Statement::from_string(DbBackend::Postgres, sql))
+        .query_one_raw(Statement::from_string(DbBackend::Postgres, sql))
         .await
         .unwrap()
         .unwrap()
@@ -73,7 +73,7 @@ async fn count(db: &Database, sql: &str) -> i64 {
 
 async fn execute(db: &Database, sql: &str) {
     db.conn()
-        .execute(Statement::from_string(DbBackend::Postgres, sql))
+        .execute_raw(Statement::from_string(DbBackend::Postgres, sql))
         .await
         .unwrap();
 }

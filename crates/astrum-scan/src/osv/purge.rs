@@ -13,7 +13,7 @@ pub struct Purged {
 
 async fn delete(db: &impl ConnectionTrait, sql: &str) -> Result<u64, DbErr> {
     Ok(db
-        .execute(Statement::from_string(DbBackend::Postgres, sql))
+        .execute_raw(Statement::from_string(DbBackend::Postgres, sql))
         .await?
         .rows_affected())
 }

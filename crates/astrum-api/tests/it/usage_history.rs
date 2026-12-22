@@ -20,7 +20,7 @@ async fn seed(fixture: &Fixture, repository: &str, days_ago: u64, bytes: i64) {
         .state
         .db()
         .conn()
-        .execute(Statement::from_string(
+        .execute_raw(Statement::from_string(
             DbBackend::Postgres,
             format!(
                 "INSERT INTO repository_usage_day (repository, day, components, assets, bytes, downloads) \

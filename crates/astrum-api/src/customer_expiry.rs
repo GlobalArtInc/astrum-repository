@@ -88,7 +88,7 @@ impl TaskKind for CustomerTokenExpiry {
         }
         let horizon = notice.days.iter().copied().max().unwrap_or(0) as i32;
         let rows = db
-            .query_all(Statement::from_sql_and_values(
+            .query_all_raw(Statement::from_sql_and_values(
                 DbBackend::Postgres,
                 CANDIDATES,
                 [horizon.into()],
@@ -119,7 +119,7 @@ impl TaskKind for CustomerTokenExpiry {
         let mut expired = Vec::new();
         for (id, threshold, token) in pending {
             let changed = txn
-                .execute(Statement::from_sql_and_values(
+                .execute_raw(Statement::from_sql_and_values(
                     DbBackend::Postgres,
                     MARK,
                     [id.into(), threshold.into()],

@@ -85,7 +85,7 @@ async fn stored_token(fixture: &Fixture, id: &str) -> String {
         .state
         .db()
         .conn()
-        .query_one(Statement::from_string(
+        .query_one_raw(Statement::from_string(
             DbBackend::Postgres,
             format!("SELECT token FROM replication_remote WHERE id = '{id}'"),
         ))
@@ -717,7 +717,7 @@ async fn execute(fixture: &Fixture, sql: &str) {
         .state
         .db()
         .conn()
-        .execute(Statement::from_string(DbBackend::Postgres, sql))
+        .execute_raw(Statement::from_string(DbBackend::Postgres, sql))
         .await
         .unwrap();
 }
@@ -877,7 +877,7 @@ async fn sent_rows(fixture: &Fixture) -> i64 {
         .state
         .db()
         .conn()
-        .query_one(Statement::from_string(
+        .query_one_raw(Statement::from_string(
             DbBackend::Postgres,
             "SELECT count(*) AS n FROM replication_sent",
         ))

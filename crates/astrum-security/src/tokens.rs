@@ -7,7 +7,8 @@ use chrono::{DateTime, Duration, FixedOffset, Utc};
 use sea_orm::sea_query::{Expr, Func, SimpleExpr};
 use sea_orm::{
     ActiveValue, ColumnTrait, Condition, ConnectionTrait, DatabaseTransaction, DbBackend,
-    EntityTrait, PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, Statement, TransactionTrait,
+    EntityTrait, ExprTrait, PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, Statement,
+    TransactionTrait,
 };
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
@@ -212,7 +213,7 @@ fn normalise(repositories: &[String]) -> Result<Vec<String>, TokenError> {
 
 async fn lock_repositories(txn: &DatabaseTransaction, listed: &[String]) -> Result<(), TokenError> {
     let rows = txn
-        .query_all(Statement::from_sql_and_values(
+        .query_all_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             LOCK_REPOSITORIES,
             [listed.to_vec().into()],

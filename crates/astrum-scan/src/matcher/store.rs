@@ -223,7 +223,7 @@ async fn lock_unmatched(
             [limit.into(), component_id.into()],
         ),
     };
-    let rows = txn.query_all(statement).await?;
+    let rows = txn.query_all_raw(statement).await?;
     let mut pending = Vec::with_capacity(rows.len());
     for row in rows {
         pending.push(Pending {
@@ -248,7 +248,7 @@ async fn fetch_candidates(
     let ecosystems: Vec<String> = keys.iter().map(|key| key.0.to_owned()).collect();
     let names: Vec<String> = keys.iter().map(|key| key.1.to_owned()).collect();
     let rows = txn
-        .query_all(Statement::from_sql_and_values(
+        .query_all_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT k.ecosystem, k.name, x.advisory_id, x.ranges, x.versions \
              FROM unnest($1::text[], $2::text[]) AS k(ecosystem, name) \
@@ -283,7 +283,7 @@ async fn cap_candidates(
         }
         found.truncate(cap);
         let row = txn
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 DbBackend::Postgres,
                 "SELECT count(*) AS n FROM advisory_affected f \
                  JOIN advisory a ON a.id = f.advisory_id \
@@ -312,7 +312,7 @@ async fn stored_matches(
     ids: &[i64],
 ) -> Result<BTreeMap<i64, BTreeMap<String, Option<String>>>, DbErr> {
     let rows = txn
-        .query_all(Statement::from_sql_and_values(
+        .query_all_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT package_id, advisory_id, fixed FROM sca_match WHERE package_id = ANY($1)",
             [ids.to_vec().into()],
@@ -331,7 +331,7 @@ async fn stored_matches(
 async fn delete_matches(txn: &DatabaseTransaction, rows: &[(i64, &str)]) -> Result<(), DbErr> {
     let packages: Vec<i64> = rows.iter().map(|row| row.0).collect();
     let advisories: Vec<String> = rows.iter().map(|row| row.1.to_owned()).collect();
-    txn.execute(Statement::from_sql_and_values(
+    txn.execute_raw(Statement::from_sql_and_values(
         DbBackend::Postgres,
         "DELETE FROM sca_match m USING unnest($1::bigint[], $2::text[]) AS gone(package_id, advisory_id) \
          WHERE m.package_id = gone.package_id AND m.advisory_id = gone.advisory_id",
@@ -348,7 +348,7 @@ async fn upsert_matches(txn: &DatabaseTransaction, rows: &[(i64, &Found)]) -> Re
         .iter()
         .map(|row| row.1.fixed.clone().unwrap_or_default())
         .collect();
-    txn.execute(Statement::from_sql_and_values(
+    txn.execute_raw(Statement::from_sql_and_values(
         DbBackend::Postgres,
         "INSERT INTO sca_match (package_id, advisory_id, fixed) \
          SELECT package_id, advisory_id, NULLIF(fixed, '') \
@@ -362,7 +362,7 @@ async fn upsert_matches(txn: &DatabaseTransaction, rows: &[(i64, &Found)]) -> Re
 
 async fn finish(txn: &DatabaseTransaction, ids: &[i64]) -> Result<Vec<Marked>, DbErr> {
     let rows = txn
-        .query_all(Statement::from_sql_and_values(
+        .query_all_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "UPDATE sca_package SET matched_at = now(), rejudge_at = clock_timestamp() \
              WHERE id = ANY($1) RETURNING id, rejudge_at",

@@ -296,7 +296,7 @@ async fn the_delete_guard_is_checked_after_the_row_lock() {
     let mover = other.conn().begin().await.unwrap();
     assert!(
         mover
-            .query_one(Statement::from_string(DbBackend::Postgres, SHARE_STORE))
+            .query_one_raw(Statement::from_string(DbBackend::Postgres, SHARE_STORE))
             .await
             .unwrap()
             .is_some()
@@ -326,7 +326,7 @@ async fn the_delete_guard_is_checked_after_the_row_lock() {
     assert!(config::delete(db.db.conn(), "cold").await.unwrap());
     let late = other.conn().begin().await.unwrap();
     assert!(
-        late.query_one(Statement::from_string(DbBackend::Postgres, SHARE_STORE))
+        late.query_one_raw(Statement::from_string(DbBackend::Postgres, SHARE_STORE))
             .await
             .unwrap()
             .is_none(),

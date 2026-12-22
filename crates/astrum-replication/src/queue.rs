@@ -133,7 +133,7 @@ pub async fn requeue_expired(db: &impl ConnectionTrait) -> Result<u64, DbErr> {
         BACKOFF_CAP.as_secs_f64().into(),
     ];
     Ok(db
-        .execute(statement(EXPIRED, values))
+        .execute_raw(statement(EXPIRED, values))
         .await?
         .rows_affected())
 }
@@ -182,7 +182,7 @@ pub async fn renew_many(
     lease: Duration,
 ) -> Result<u64, DbErr> {
     let renewed = db
-        .execute(statement(
+        .execute_raw(statement(
             RENEW,
             vec![ids.to_vec().into(), lease.as_secs_f64().into()],
         ))
@@ -192,7 +192,7 @@ pub async fn renew_many(
 
 pub async fn finish(db: &impl ConnectionTrait, item: &Item) -> Result<Finished, DbErr> {
     let deleted = db
-        .execute(statement(
+        .execute_raw(statement(
             FINISH,
             vec![item.id.into(), item.generation.into()],
         ))
@@ -200,7 +200,9 @@ pub async fn finish(db: &impl ConnectionTrait, item: &Item) -> Result<Finished, 
     if deleted.rows_affected() == 1 {
         return Ok(Finished::Deleted);
     }
-    let again = db.execute(statement(AGAIN, vec![item.id.into()])).await?;
+    let again = db
+        .execute_raw(statement(AGAIN, vec![item.id.into()]))
+        .await?;
     Ok(match again.rows_affected() {
         1 => Finished::Again,
         _ => Finished::Gone,
@@ -215,13 +217,13 @@ pub async fn release_many(db: &impl ConnectionTrait, ids: &[i64]) -> Result<(), 
     if ids.is_empty() {
         return Ok(());
     }
-    db.execute(statement(RELEASE, vec![ids.to_vec().into()]))
+    db.execute_raw(statement(RELEASE, vec![ids.to_vec().into()]))
         .await?;
     Ok(())
 }
 
 pub async fn defer(db: &impl ConnectionTrait, id: i64, delay: Duration) -> Result<(), DbErr> {
-    db.execute(statement(
+    db.execute_raw(statement(
         DEFER,
         vec![id.into(), delay.as_secs_f64().into()],
     ))
@@ -280,7 +282,7 @@ async fn enqueue_with(
         keys.iter().map(|key| pick(key).clone()).collect()
     };
     Ok(db
-        .execute(statement(
+        .execute_raw(statement(
             sql,
             vec![
                 replication.into(),
@@ -294,7 +296,7 @@ async fn enqueue_with(
 }
 
 pub async fn reconciled(db: &impl ConnectionTrait, replication: Uuid) -> Result<(), DbErr> {
-    db.execute(statement(RECONCILED, vec![replication.into()]))
+    db.execute_raw(statement(RECONCILED, vec![replication.into()]))
         .await?;
     Ok(())
 }

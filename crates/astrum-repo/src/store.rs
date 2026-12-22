@@ -5,7 +5,8 @@ use sea_orm::prelude::Uuid;
 use sea_orm::sea_query::{Expr, Func};
 use sea_orm::{
     ActiveValue, ColumnTrait, ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbBackend,
-    DbErr, EntityTrait, QueryFilter, QueryOrder, QuerySelect, SqlErr, Statement, TransactionTrait,
+    DbErr, EntityTrait, ExprTrait, QueryFilter, QueryOrder, QuerySelect, SqlErr, Statement,
+    TransactionTrait,
 };
 
 use crate::RepositoryType;
@@ -382,7 +383,7 @@ impl Writer {
         let listed = name.to_ascii_lowercase();
         let rows = self
             .txn
-            .query_all(Statement::from_sql_and_values(
+            .query_all_raw(Statement::from_sql_and_values(
                 DbBackend::Postgres,
                 LISTING_TOKENS,
                 [listed.clone().into()],
@@ -410,7 +411,7 @@ impl Writer {
         let dropped = ids(true);
         if !dropped.is_empty() {
             self.txn
-                .execute(Statement::from_sql_and_values(
+                .execute_raw(Statement::from_sql_and_values(
                     DbBackend::Postgres,
                     DROPPING_TOKENS,
                     [dropped.into()],
@@ -420,7 +421,7 @@ impl Writer {
         let narrowed = ids(false);
         if !narrowed.is_empty() {
             self.txn
-                .execute(Statement::from_sql_and_values(
+                .execute_raw(Statement::from_sql_and_values(
                     DbBackend::Postgres,
                     NARROWING_TOKENS,
                     [narrowed.into(), listed.into()],

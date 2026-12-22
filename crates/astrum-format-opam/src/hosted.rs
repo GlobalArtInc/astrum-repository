@@ -102,7 +102,7 @@ impl Writers {
             .await
             .map_err(ContentError::internal)?;
         let txn = ctx.db().begin().await?;
-        txn.execute(Statement::from_sql_and_values(
+        txn.execute_raw(Statement::from_sql_and_values(
             txn.get_database_backend(),
             "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
             [format!("{ID}:{}", ctx.name()).into()],

@@ -25,7 +25,7 @@ impl Expiry for CooldownExpiry {
     async fn expire(&self, content: &Content) -> Result<u64, TaskError> {
         let row = content
             .db()
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 DbBackend::Postgres,
                 RELEASE,
                 [ACTION.into()],

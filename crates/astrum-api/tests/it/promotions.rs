@@ -311,7 +311,7 @@ async fn without_add_on_the_target_the_item_is_forbidden_and_nothing_is_written(
         .state
         .db()
         .conn()
-        .query_one(sea_orm::Statement::from_string(
+        .query_one_raw(sea_orm::Statement::from_string(
             sea_orm::DbBackend::Postgres,
             "SELECT count(*) AS n FROM blob_hold",
         ))

@@ -67,7 +67,7 @@ async fn number(fixture: &Fixture, sql: &str) -> i64 {
         .state
         .db()
         .conn()
-        .query_one(Statement::from_string(DbBackend::Postgres, sql.to_owned()))
+        .query_one_raw(Statement::from_string(DbBackend::Postgres, sql.to_owned()))
         .await
         .unwrap()
         .unwrap()
@@ -463,7 +463,7 @@ async fn verdict_state(fixture: &Fixture, component: i64) -> Option<String> {
         .state
         .db()
         .conn()
-        .query_one(Statement::from_string(
+        .query_one_raw(Statement::from_string(
             DbBackend::Postgres,
             format!("SELECT state FROM policy_verdict WHERE subject = 'c:{component}'"),
         ))
@@ -477,7 +477,7 @@ async fn stored_verdict(fixture: &Fixture, component: i64) -> (String, i64, Stri
         .state
         .db()
         .conn()
-        .query_one(Statement::from_string(
+        .query_one_raw(Statement::from_string(
             DbBackend::Postgres,
             format!(
                 "SELECT policy, policy_revision, state, blocked FROM policy_verdict WHERE subject = 'c:{component}'"
@@ -2196,7 +2196,7 @@ async fn blocked_detail(fixture: &Fixture) -> String {
         .state
         .db()
         .conn()
-        .query_one(Statement::from_string(
+        .query_one_raw(Statement::from_string(
             DbBackend::Postgres,
             "SELECT string_agg(detail::text, ' ') AS n FROM notification_change WHERE action = 'policy.blocked'"
                 .to_owned(),

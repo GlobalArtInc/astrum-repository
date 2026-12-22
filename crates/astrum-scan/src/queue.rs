@@ -96,7 +96,7 @@ fn retryable(error: &DbErr) -> bool {
         }
         _ => return false,
     };
-    match sqlx_error {
+    match &**sqlx_error {
         sqlx::Error::Database(error) => matches!(
             error.code().as_deref(),
             Some(LOCK_NOT_AVAILABLE) | Some(DEADLOCK_DETECTED)
@@ -124,7 +124,7 @@ async fn run_chunk(
     ))
     .await?;
     let row = txn
-        .query_one(Statement::from_sql_and_values(
+        .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             sql,
             values,
@@ -218,7 +218,7 @@ pub async fn enqueue_component(
     reason: &str,
 ) -> Result<Option<u64>, DbErr> {
     let found = db
-        .query_one(Statement::from_sql_and_values(
+        .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT 1 AS found FROM component WHERE id = $1 AND repository = $2",
             [component_id.into(), repository.into()],
@@ -228,7 +228,7 @@ pub async fn enqueue_component(
         return Ok(None);
     }
     let added = db
-        .execute(Statement::from_sql_and_values(
+        .execute_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             format!(
                 "INSERT INTO scan_queue (component_id, reason) \
@@ -250,7 +250,7 @@ pub async fn enqueue_components(
         return Ok(0);
     }
     let added = db
-        .execute(Statement::from_sql_and_values(
+        .execute_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             format!(
                 "INSERT INTO scan_queue (component_id, reason) \
@@ -277,7 +277,7 @@ pub async fn enqueue_missing_components(
         return Ok(0);
     }
     let added = db
-        .execute(Statement::from_sql_and_values(
+        .execute_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "INSERT INTO scan_queue (component_id, reason) \
              SELECT id, $3 FROM component WHERE id = ANY($1) AND repository = $2 \
@@ -294,7 +294,7 @@ pub async fn enqueue_missing_components(
 
 pub async fn depth(db: &impl ConnectionTrait) -> Result<Depth, DbErr> {
     let row = db
-        .query_one(Statement::from_string(
+        .query_one_raw(Statement::from_string(
             DbBackend::Postgres,
             "SELECT count(*) AS queued, \
              COALESCE(EXTRACT(EPOCH FROM now() - min(queued_at)), 0)::float8 AS oldest \

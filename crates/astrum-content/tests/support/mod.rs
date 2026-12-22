@@ -462,7 +462,7 @@ pub async fn number(world: &World, sql: &str) -> i64 {
     world
         .db
         .conn()
-        .query_one(Statement::from_string(DbBackend::Postgres, sql))
+        .query_one_raw(Statement::from_string(DbBackend::Postgres, sql))
         .await
         .unwrap()
         .unwrap()

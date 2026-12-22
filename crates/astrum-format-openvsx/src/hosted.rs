@@ -8,7 +8,7 @@ use astrum_db::entity::{asset, component};
 use astrum_repo::config::WritePolicy;
 use chrono::Utc;
 use sea_orm::sea_query::{Expr, Func};
-use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
+use sea_orm::{ColumnTrait, EntityTrait, ExprTrait, QueryFilter};
 use serde_json::json;
 
 use crate::model::{Release, Stored};
@@ -258,7 +258,7 @@ pub async fn entry(
             .get(&release.asset.blob_store)
             .await?,
         id: release.asset.blob_id.into(),
-        size: release.asset.size.max(0) as u64,
+        size: Ord::max(release.asset.size, 0) as u64,
     };
     let entries = zip::entries(&source).await.map_err(zip_error)?;
     let Some(found) = entries
@@ -290,7 +290,7 @@ pub async fn listing(
             .get(&release.asset.blob_store)
             .await?,
         id: release.asset.blob_id.into(),
-        size: release.asset.size.max(0) as u64,
+        size: Ord::max(release.asset.size, 0) as u64,
     };
     let mut children: Vec<String> = Vec::new();
     for entry in zip::entries(&source).await.map_err(zip_error)? {

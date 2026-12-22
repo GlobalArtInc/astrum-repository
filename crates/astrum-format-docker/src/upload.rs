@@ -256,7 +256,7 @@ pub async fn sweep(content: &astrum_content::Content) -> Result<u64, ContentErro
     content.purge_blobs(blobs).await;
     content
         .db()
-        .execute(Statement::from_sql_and_values(
+        .execute_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "DELETE FROM format_token WHERE realm = $1 AND expires_at < now()",
             vec![crate::auth::REALM.into()],

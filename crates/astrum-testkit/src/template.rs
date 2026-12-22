@@ -5,7 +5,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use astrum_db::{DEFAULT_SCHEMA, DatabaseConfig, DatabaseUrl, MIGRATIONS};
 use sea_orm::sqlx::postgres::{PgConnectOptions, PgConnection};
-use sea_orm::sqlx::{self, ConnectOptions, Connection, Executor, Row};
+use sea_orm::sqlx::{self, AssertSqlSafe, ConnectOptions, Connection, Executor, Row};
 use sha2::{Digest, Sha256};
 
 const PREFIX: &str = "astrum_test_template_";
@@ -51,7 +51,7 @@ async fn build(conn: &mut PgConnection, admin: &DatabaseUrl, template: &str) {
         run(conn, format!("CREATE DATABASE \"{staging}\"")).await;
         if let Err(error) = migrate(admin.with_database(&staging)).await {
             let drop = format!("DROP DATABASE IF EXISTS \"{staging}\" WITH (FORCE)");
-            if let Err(drop_error) = conn.execute(drop.as_str()).await {
+            if let Err(drop_error) = conn.execute(AssertSqlSafe(drop)).await {
                 eprintln!("the database {staging} was left behind: {drop_error}");
             }
             panic!("cannot migrate the template database {staging}: {error}");
@@ -114,7 +114,7 @@ async fn exists(conn: &mut PgConnection, database: &str) -> bool {
 }
 
 async fn run(conn: &mut PgConnection, statement: String) {
-    conn.execute(statement.as_str())
+    conn.execute(AssertSqlSafe(statement.as_str()))
         .await
         .unwrap_or_else(|error| panic!("`{statement}` failed: {error}"));
 }
@@ -123,7 +123,7 @@ async fn retrying(conn: &mut PgConnection, statement: String) {
     let started = Instant::now();
     let mut attempt = 1;
     loop {
-        match conn.execute(statement.as_str()).await {
+        match conn.execute(AssertSqlSafe(statement.as_str())).await {
             Ok(_) => return,
             Err(error)
                 if retryable(&error)

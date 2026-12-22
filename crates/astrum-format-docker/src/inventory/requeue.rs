@@ -51,7 +51,7 @@ async fn queue(
         }
         let rows = ctx
             .db()
-            .query_all(Statement::from_sql_and_values(
+            .query_all_raw(Statement::from_sql_and_values(
                 DbBackend::Postgres,
                 "SELECT DISTINCT component_id FROM asset \
                  WHERE repository = $1 AND format = 'docker' AND kind = 'tag' \

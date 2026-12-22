@@ -5,8 +5,8 @@ use axum::routing::get;
 use chrono::DateTime;
 use sea_orm::sea_query::{Expr, Func};
 use sea_orm::{
-    ColumnTrait, Condition, DbBackend, EntityTrait, FromQueryResult, PaginatorTrait, QueryFilter,
-    QueryOrder, QuerySelect, Statement,
+    ColumnTrait, Condition, DbBackend, EntityTrait, ExprTrait, FromQueryResult, PaginatorTrait,
+    QueryFilter, QueryOrder, QuerySelect, Statement,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
@@ -215,7 +215,7 @@ async fn log(
         .limit
         .unwrap_or(DEFAULT_PAGE_SIZE)
         .clamp(1, MAX_PAGE_SIZE);
-    let page = query.page.unwrap_or(1).max(1);
+    let page = Ord::max(query.page.unwrap_or(1), 1);
     let select = audit_event::Entity::find().filter(filter);
     let total = select.clone().count(state.db().conn()).await?;
     let rows = select

@@ -156,7 +156,7 @@ pub async fn consume(
 ) -> Result<bool, ContentError> {
     let address = Some(address).filter(|address| !address.is_empty());
     let row = db
-        .query_one(Statement::from_sql_and_values(
+        .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "UPDATE share_link SET \
              downloads = downloads + CASE WHEN $3::boolean THEN 1 ELSE 0 END, \
@@ -183,7 +183,7 @@ pub async fn refund(
     id: Uuid,
     portion: Portion,
 ) -> Result<(), ContentError> {
-    db.execute(Statement::from_sql_and_values(
+    db.execute_raw(Statement::from_sql_and_values(
         DbBackend::Postgres,
         "UPDATE share_link SET \
          downloads = GREATEST(downloads - CASE WHEN $3::boolean THEN 1 ELSE 0 END, 0), \

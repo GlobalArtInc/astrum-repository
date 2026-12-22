@@ -59,7 +59,7 @@ pub async fn number(fixture: &Fixture, query: &str) -> i64 {
         .state
         .db()
         .conn()
-        .query_one(Statement::from_string(
+        .query_one_raw(Statement::from_string(
             DbBackend::Postgres,
             format!("SELECT ({query})::bigint"),
         ))

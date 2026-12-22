@@ -115,7 +115,7 @@ async fn check_repositories(state: &AppState, channel: &Channel) -> Result<(), A
     let rows = state
         .db()
         .conn()
-        .query_all(Statement::from_sql_and_values(
+        .query_all_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT name FROM repository WHERE name = ANY($1)",
             [channel.repositories.clone().into()],

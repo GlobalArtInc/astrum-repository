@@ -299,7 +299,7 @@ fn widens(old: &RequiredBy, new: &RequiredBy) -> bool {
 
 async fn anyone_required(db: &impl ConnectionTrait) -> Result<bool, ApiError> {
     let row = db
-        .query_one(Statement::from_string(
+        .query_one_raw(Statement::from_string(
             DbBackend::Postgres,
             "SELECT EXISTS (SELECT 1 FROM user_second_factor WHERE requirement = 'required') AS found",
         ))
@@ -310,7 +310,7 @@ async fn anyone_required(db: &impl ConnectionTrait) -> Result<bool, ApiError> {
 
 async fn stored_policy(db: &impl ConnectionTrait) -> Result<TwoFactorPolicy, ApiError> {
     let row = db
-        .query_one(Statement::from_sql_and_values(
+        .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT value FROM setting WHERE key = $1 FOR UPDATE",
             [POLICY_KEY.into()],

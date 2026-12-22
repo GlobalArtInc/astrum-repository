@@ -468,7 +468,7 @@ async fn execute(fixture: &Fixture, sql: &str, values: Vec<sea_orm::Value>) {
         .state
         .db()
         .conn()
-        .execute(Statement::from_sql_and_values(
+        .execute_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             sql,
             values,

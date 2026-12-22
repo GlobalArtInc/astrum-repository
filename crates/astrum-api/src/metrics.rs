@@ -272,7 +272,7 @@ async fn pending(state: &AppState) -> Option<i64> {
     let row = state
         .db()
         .conn()
-        .query_one(Statement::from_string(
+        .query_one_raw(Statement::from_string(
             DbBackend::Postgres,
             "SELECT count(*) AS pending FROM notification_delivery",
         ))

@@ -86,7 +86,7 @@ impl Format for Images {
 }
 
 async fn number(db: &sea_orm::DatabaseConnection, sql: &str) -> i64 {
-    db.query_one(Statement::from_string(DbBackend::Postgres, sql.to_owned()))
+    db.query_one_raw(Statement::from_string(DbBackend::Postgres, sql.to_owned()))
         .await
         .unwrap()
         .unwrap()

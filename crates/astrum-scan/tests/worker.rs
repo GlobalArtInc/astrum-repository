@@ -134,7 +134,7 @@ async fn setup() -> Setup {
 async fn add(s: &Setup, name: &str) -> i64 {
     let id =
         s.db.conn()
-            .query_one(Statement::from_string(
+            .query_one_raw(Statement::from_string(
                 DbBackend::Postgres,
                 format!(
                     "INSERT INTO component (repository, format, name, version) \
@@ -154,7 +154,7 @@ async fn add(s: &Setup, name: &str) -> i64 {
 
 async fn scalar(s: &Setup, sql: &str) -> i64 {
     s.db.conn()
-        .query_one(Statement::from_string(DbBackend::Postgres, sql.to_owned()))
+        .query_one_raw(Statement::from_string(DbBackend::Postgres, sql.to_owned()))
         .await
         .unwrap()
         .unwrap()
@@ -164,7 +164,7 @@ async fn scalar(s: &Setup, sql: &str) -> i64 {
 
 async fn text(s: &Setup, sql: &str) -> Option<String> {
     s.db.conn()
-        .query_one(Statement::from_string(DbBackend::Postgres, sql.to_owned()))
+        .query_one_raw(Statement::from_string(DbBackend::Postgres, sql.to_owned()))
         .await
         .unwrap()
         .unwrap()
@@ -517,7 +517,7 @@ async fn a_scan_that_times_out_is_stopped_before_its_outcome_is_written() {
 
 async fn component_of(s: &Setup, format: &str, name: &str) -> i64 {
     s.db.conn()
-        .query_one(Statement::from_string(
+        .query_one_raw(Statement::from_string(
             DbBackend::Postgres,
             format!(
                 "INSERT INTO component (repository, format, name, version) \
@@ -536,7 +536,7 @@ async fn scanned_with(s: &Setup, id: i64, state: &str, extractor: Option<i32>) {
         Some(extractor) => {
             let row =
                 s.db.conn()
-                    .query_one(Statement::from_string(
+                    .query_one_raw(Statement::from_string(
                         DbBackend::Postgres,
                         format!(
                             "INSERT INTO sca_inventory (key, source, extractor) \
@@ -577,7 +577,7 @@ async fn picked(s: &Setup) -> Vec<i64> {
     .unwrap();
     let rows =
         s.db.conn()
-            .query_all(Statement::from_string(
+            .query_all_raw(Statement::from_string(
                 DbBackend::Postgres,
                 "SELECT component_id FROM scan_queue ORDER BY component_id".to_owned(),
             ))

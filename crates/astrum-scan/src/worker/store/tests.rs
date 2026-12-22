@@ -15,7 +15,7 @@ use astrum_content::Component;
 const LEASE: Duration = Duration::from_secs(60);
 
 async fn scalar(db: &DatabaseConnection, sql: &str) -> i64 {
-    db.query_one(Statement::from_string(DbBackend::Postgres, sql.to_owned()))
+    db.query_one_raw(Statement::from_string(DbBackend::Postgres, sql.to_owned()))
         .await
         .unwrap()
         .unwrap()
@@ -267,7 +267,7 @@ async fn the_purge_waits_for_a_writer_and_keeps_the_package_it_linked() {
 
 async fn scan_state(db: &DatabaseConnection, id: i64) -> (i64, i64) {
     let row = db
-        .query_one(Statement::from_string(
+        .query_one_raw(Statement::from_string(
             DbBackend::Postgres,
             format!(
                 "SELECT count(*) AS n, count(*) FILTER (WHERE state = 'scanned' \
@@ -595,7 +595,7 @@ async fn license_row(
     db: &DatabaseConnection,
     id: i64,
 ) -> Option<(String, String, Option<String>, Vec<String>, String)> {
-    db.query_one(Statement::from_string(
+    db.query_one_raw(Statement::from_string(
         DbBackend::Postgres,
         format!(
             "SELECT declared, source, expression, ids, state FROM component_license WHERE component_id = {id}"

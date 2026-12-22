@@ -178,7 +178,7 @@ async fn database(state: &AppState) -> Value {
     .await;
     let migrations = db
         .conn()
-        .query_one(Statement::from_string(
+        .query_one_raw(Statement::from_string(
             DbBackend::Postgres,
             "SELECT count(*) AS applied FROM migration",
         ))

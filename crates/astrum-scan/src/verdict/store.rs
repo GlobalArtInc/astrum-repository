@@ -319,7 +319,7 @@ async fn requeue(txn: &DatabaseTransaction, rows: &[Row]) -> Result<u64, DbErr> 
         .map(|row| row.component_id.unwrap_or_default())
         .collect();
     Ok(txn
-        .execute(Statement::from_sql_and_values(
+        .execute_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "INSERT INTO policy_dirty (repository, subject) \
              SELECT repository, subject FROM unnest($1::text[], $2::text[], $3::bigint[]) \
@@ -333,7 +333,7 @@ async fn requeue(txn: &DatabaseTransaction, rows: &[Row]) -> Result<u64, DbErr> 
 }
 
 async fn database_time(txn: &DatabaseTransaction) -> Result<DateTime<Utc>, DbErr> {
-    txn.query_one(Statement::from_string(
+    txn.query_one_raw(Statement::from_string(
         DbBackend::Postgres,
         "SELECT clock_timestamp() AS at",
     ))
@@ -364,7 +364,7 @@ async fn peek_repositories(
             [repository.into(), subject.into()],
         ),
     };
-    let rows = txn.query_all(statement).await?;
+    let rows = txn.query_all_raw(statement).await?;
     rows.iter()
         .map(|row| row.try_get("", "repository"))
         .collect()
@@ -378,7 +378,7 @@ async fn lock_repositories(
         return Ok(BTreeMap::new());
     }
     let rows = txn
-        .query_all(Statement::from_sql_and_values(
+        .query_all_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT name, attributes #>> '{policy,name}' AS policy FROM repository \
              WHERE name = ANY($1) ORDER BY name FOR KEY SHARE",
@@ -420,7 +420,7 @@ async fn take_marks(
             [repository.into(), subject.into()],
         ),
     };
-    let rows = txn.query_all(statement).await?;
+    let rows = txn.query_all_raw(statement).await?;
     rows.iter()
         .map(|row| Ok((row.try_get("", "repository")?, row.try_get("", "subject")?)))
         .collect()
@@ -431,7 +431,7 @@ async fn lock_components(txn: &DatabaseTransaction, ids: &[i64]) -> Result<Vec<C
         return Ok(Vec::new());
     }
     let rows = txn
-        .query_all(Statement::from_sql_and_values(
+        .query_all_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT c.id, c.repository, c.format, c.namespace, c.name, c.version, cs.digest \
              FROM component c LEFT JOIN component_scan cs ON cs.component_id = c.id \
@@ -463,7 +463,7 @@ async fn load_scans(txn: &DatabaseTransaction, ids: &[i64]) -> Result<HashMap<i6
         return Ok(scans);
     }
     let rows = txn
-        .query_all(Statement::from_sql_and_values(
+        .query_all_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT cs.component_id, cs.state, cs.inventory_id IS NULL AS detached, \
                EXISTS (SELECT 1 FROM sca_inventory_package ip \
@@ -496,7 +496,7 @@ async fn load_findings(
         return Ok(found);
     }
     let rows = txn
-        .query_all(Statement::from_sql_and_values(
+        .query_all_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT cs.component_id, a.id AS advisory_id, a.aliases, a.severity, a.malicious, \
                     m.fixed, p.ecosystem, p.name, p.version \
@@ -541,7 +541,7 @@ async fn load_licenses(
         return Ok(found);
     }
     let rows = txn
-        .query_all(Statement::from_sql_and_values(
+        .query_all_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT component_id, state, expression, ids FROM component_license \
              WHERE component_id = ANY($1)",
@@ -577,7 +577,7 @@ async fn write_rows(
         .map(|row| serde_json::to_string(&row.verdict.reasons))
         .collect::<Result<Vec<String>, _>>()
         .map_err(custom)?;
-    txn.execute(Statement::from_sql_and_values(
+    txn.execute_raw(Statement::from_sql_and_values(
         DbBackend::Postgres,
         "INSERT INTO policy_verdict (repository, subject, policy, component_id, blocked, state, \
            critical, high, medium, low, unknown, max_severity, license_state, reasons, policy_revision, \
@@ -650,7 +650,7 @@ async fn delete_verdicts(
     let repositories: Vec<String> = keys.iter().map(|key| key.0.clone()).collect();
     let subjects: Vec<String> = keys.iter().map(|key| key.1.clone()).collect();
     Ok(txn
-        .execute(Statement::from_sql_and_values(
+        .execute_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "DELETE FROM policy_verdict v USING unnest($1::text[], $2::text[]) AS gone(repository, subject) \
              WHERE v.repository = gone.repository AND v.subject = gone.subject",

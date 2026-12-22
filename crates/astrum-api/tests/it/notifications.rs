@@ -756,7 +756,7 @@ async fn the_stale_alert_goes_once_a_day_to_channels_that_listen_for_vulnerabili
 
     assert_eq!(alert_stale(db, &[npm()], 7, now).await.unwrap(), 1);
     assert_eq!(deliveries(&fixture).await, 1);
-    let text: String = sea_orm::ConnectionTrait::query_one(
+    let text: String = sea_orm::ConnectionTrait::query_one_raw(
         db,
         sea_orm::Statement::from_string(
             sea_orm::DbBackend::Postgres,

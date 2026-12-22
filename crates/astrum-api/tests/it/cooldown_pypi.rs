@@ -197,7 +197,7 @@ async fn published_at(fixture: &Fixture, path: &str) -> Option<i64> {
         .state
         .db()
         .conn()
-        .query_one(Statement::from_sql_and_values(
+        .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT EXTRACT(EPOCH FROM upstream_published_at)::bigint AS at FROM asset WHERE repository = $1 AND path = $2",
             ["pypi-proxy".into(), path.into()],

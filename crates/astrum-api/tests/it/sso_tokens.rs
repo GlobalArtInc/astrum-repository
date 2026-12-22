@@ -464,7 +464,7 @@ async fn a_new_local_user_clears_the_external_tokens_of_its_namesakes_in_any_cas
 }
 
 async fn names(conn: &sea_orm::DatabaseConnection) -> Vec<String> {
-    conn.query_all(Statement::from_string(
+    conn.query_all_raw(Statement::from_string(
         DbBackend::Postgres,
         "SELECT name FROM access_token ORDER BY name".to_owned(),
     ))
@@ -509,7 +509,7 @@ async fn the_migration_clears_orphan_default_rows_and_keeps_local_and_customer_r
     assert_eq!(db.migrate().await.unwrap().len(), since);
     assert_eq!(names(conn).await, ["customer", "local"]);
     let unbound = conn
-        .query_one(Statement::from_string(
+        .query_one_raw(Statement::from_string(
             DbBackend::Postgres,
             "SELECT count(*) AS n FROM access_token WHERE external_subject IS NULL".to_owned(),
         ))

@@ -195,7 +195,7 @@ async fn readers_never_see_a_remote_url_that_cannot_be_parsed() {
             .state
             .db()
             .conn()
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DbBackend::Postgres,
                 "UPDATE repository SET attributes = jsonb_set(attributes, '{proxy,remoteUrl}', to_jsonb($1::text)) WHERE name = 'mirror'",
                 [stored.into()],

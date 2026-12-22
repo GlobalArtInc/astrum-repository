@@ -142,7 +142,7 @@ pub struct Backlog {
 
 pub async fn backlog(db: &impl ConnectionTrait) -> Result<Backlog, DbErr> {
     let row = db
-        .query_one(Statement::from_string(
+        .query_one_raw(Statement::from_string(
             DbBackend::Postgres,
             "SELECT (SELECT count(*) FROM sca_package WHERE matched_at IS NULL) AS unmatched, \
                     (SELECT count(*) FROM sca_package WHERE rejudge_at IS NOT NULL) AS rejudge",

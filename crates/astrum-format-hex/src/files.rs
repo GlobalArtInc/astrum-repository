@@ -5,15 +5,15 @@ use astrum_repo::config::WritePolicy;
 use futures_util::TryStreamExt;
 use sea_orm::sea_query::Expr;
 use sea_orm::{
-    ColumnTrait, ConnectionTrait, DatabaseTransaction, EntityTrait, QueryFilter, QueryOrder,
-    Statement, TransactionTrait,
+    ColumnTrait, ConnectionTrait, DatabaseTransaction, EntityTrait, ExprTrait, QueryFilter,
+    QueryOrder, Statement, TransactionTrait,
 };
 use serde_json::Value;
 
 use crate::{ID, TARBALL, tarball};
 
 pub async fn bytes(ctx: &Ctx, found: &Asset, limit: u64) -> Result<Vec<u8>, ContentError> {
-    let size = found.size.max(0) as u64;
+    let size = Ord::max(found.size, 0) as u64;
     if size > limit {
         return Err(ContentError::BadGateway(format!(
             "{} is too large to read",
@@ -92,7 +92,7 @@ pub async fn tarballs_of(
 
 pub async fn lock(ctx: &Ctx) -> Result<DatabaseTransaction, ContentError> {
     let txn = ctx.db().begin().await?;
-    txn.execute(Statement::from_sql_and_values(
+    txn.execute_raw(Statement::from_sql_and_values(
         txn.get_database_backend(),
         "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
         [format!("hex:{}", ctx.name()).into()],

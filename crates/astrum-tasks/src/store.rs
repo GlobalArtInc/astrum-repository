@@ -4,8 +4,8 @@ use astrum_db::entity::{task, task_log, task_run};
 use chrono::{DateTime, Utc};
 use sea_orm::sea_query::{Expr, Func};
 use sea_orm::{
-    ActiveValue, ColumnTrait, ConnectionTrait, DbBackend, DbErr, EntityTrait, FromQueryResult,
-    QueryFilter, QueryOrder, QuerySelect, SqlErr, Statement,
+    ActiveValue, ColumnTrait, ConnectionTrait, DbBackend, DbErr, EntityTrait, ExprTrait,
+    FromQueryResult, QueryFilter, QueryOrder, QuerySelect, SqlErr, Statement,
 };
 use serde_json::Value;
 use uuid::Uuid;
@@ -352,7 +352,7 @@ pub async fn request_stop(db: &impl ConnectionTrait, task: Uuid) -> Result<Stopp
 
 pub async fn prune(db: &impl ConnectionTrait, task: Uuid) -> Result<u64, DbErr> {
     let deleted = db
-        .execute(Statement::from_sql_and_values(
+        .execute_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "DELETE FROM task_run WHERE task_id = $1 AND state IN ('done', 'failed', 'cancelled') \
              AND id NOT IN (SELECT id FROM task_run WHERE task_id = $1 ORDER BY id DESC LIMIT $2)",

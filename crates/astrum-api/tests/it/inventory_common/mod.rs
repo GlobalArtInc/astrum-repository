@@ -314,7 +314,7 @@ impl Registry {
             .state
             .db()
             .conn()
-            .query_all(Statement::from_string(DbBackend::Postgres, sql.to_owned()))
+            .query_all_raw(Statement::from_string(DbBackend::Postgres, sql.to_owned()))
             .await
             .unwrap();
         rows.iter()

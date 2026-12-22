@@ -1976,7 +1976,7 @@ async fn files_inside_a_blocked_extension_are_refused_and_a_group_does_not_fall_
         .state
         .db()
         .conn()
-        .query_one(sea_orm::Statement::from_string(
+        .query_one_raw(sea_orm::Statement::from_string(
             sea_orm::DbBackend::Postgres,
             "SELECT id FROM component WHERE repository = 'vsx-a'".to_owned(),
         ))

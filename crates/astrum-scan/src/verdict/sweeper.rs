@@ -28,7 +28,7 @@ pub async fn sweep(
 ) -> Result<Swept, DbErr> {
     let guard = db.begin().await?;
     let locked: bool = guard
-        .query_one(Statement::from_string(DbBackend::Postgres, SWEEP_LOCK))
+        .query_one_raw(Statement::from_string(DbBackend::Postgres, SWEEP_LOCK))
         .await?
         .ok_or_else(|| DbErr::RecordNotFound("the sweep lock query returned no row".to_owned()))?
         .try_get("", "locked")?;
@@ -37,7 +37,7 @@ pub async fn sweep(
         return Ok(Swept::Busy);
     }
     let clock = db
-        .query_one(Statement::from_sql_and_values(
+        .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT clock_timestamp() AS at, \
                COALESCE((SELECT value FROM revision WHERE name = $1), 0) AS revision",
@@ -96,7 +96,7 @@ async fn mark_expired(
     let mut marked = 0u64;
     loop {
         let Page { found, queued, .. } = page(
-            db.query_one(Statement::from_sql_and_values(
+            db.query_one_raw(Statement::from_sql_and_values(
                 DbBackend::Postgres,
                 "WITH page AS (\
                    SELECT DISTINCT v.repository, v.subject, v.component_id FROM policy_exception e \
@@ -142,7 +142,7 @@ async fn paged(
             last_repository,
             last_subject,
         } = page(
-            db.query_one(Statement::from_sql_and_values(
+            db.query_one_raw(Statement::from_sql_and_values(
                 DbBackend::Postgres,
                 sql,
                 [after.0.clone().into(), after.1.clone().into(), chunk.into()],

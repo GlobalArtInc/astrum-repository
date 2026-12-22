@@ -195,7 +195,7 @@ async fn unsettled(content: &Content, snapshot: &Snapshot, error: astrum_blob::E
 async fn named(content: &Content, snapshot: &Snapshot) -> Result<bool, ContentError> {
     Ok(content
         .db()
-        .query_one(Statement::from_sql_and_values(
+        .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             CURRENT,
             [
@@ -257,7 +257,7 @@ async fn switch(
     )
     .await?;
     let target_store = txn
-        .query_one(Statement::from_sql_and_values(
+        .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             LOCK_STORE,
             [written.store.as_str().into()],
@@ -267,7 +267,7 @@ async fn switch(
         return Ok(Switched::Changed);
     }
     let moved = txn
-        .query_one(Statement::from_sql_and_values(
+        .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             SWITCH,
             [

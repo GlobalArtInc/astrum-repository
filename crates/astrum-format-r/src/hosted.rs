@@ -7,8 +7,8 @@ use astrum_db::entity::asset;
 use astrum_repo::config::WritePolicy;
 use sea_orm::sea_query::Expr;
 use sea_orm::{
-    ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect, Statement,
-    TransactionTrait,
+    ColumnTrait, ConnectionTrait, EntityTrait, ExprTrait, QueryFilter, QueryOrder, QuerySelect,
+    Statement, TransactionTrait,
 };
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
@@ -103,7 +103,7 @@ async fn read_description(ctx: &Ctx, found: &Asset) -> Result<Map<String, Value>
         return Ok(description.clone());
     }
     let store = ctx.content.blob_stores().get(&found.blob_store).await?;
-    let size = found.size.max(0) as u64;
+    let size = Ord::max(found.size, 0) as u64;
     let packing = archive::sniff_blob(&store, found.blob_id.into(), size)
         .await?
         .ok_or_else(|| {
@@ -148,7 +148,7 @@ fn latest(packages: &[Asset]) -> Vec<&Asset> {
 pub async fn rebuild(ctx: &Ctx, directory: &str, force: bool) -> Result<(), ContentError> {
     let kind = kind_of(directory);
     let txn = ctx.db().begin().await?;
-    txn.execute(Statement::from_sql_and_values(
+    txn.execute_raw(Statement::from_sql_and_values(
         txn.get_database_backend(),
         "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
         [format!("r:{}:{directory}", ctx.name()).into()],

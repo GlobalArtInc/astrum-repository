@@ -225,7 +225,7 @@ async fn a_hold_taken_by_a_racing_sweep_makes_the_transfer_fail() {
     .unwrap();
     let sweep = world.db.conn().begin().await.unwrap();
     sweep
-        .execute(Statement::from_sql_and_values(
+        .execute_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "DELETE FROM blob_hold WHERE blob_id = $1",
             [written.id.uuid().into()],

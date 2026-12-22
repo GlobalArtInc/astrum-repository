@@ -333,7 +333,7 @@ async fn fetch(
         blocked = blocked_now("c.id"),
         where_clause = conditions.join(" AND "),
     );
-    let rows = db.query_all(statement(sql, params)).await?;
+    let rows = db.query_all_raw(statement(sql, params)).await?;
     Ok(rows.iter().map(Row::read).collect::<Result<Vec<_>, _>>()?)
 }
 
@@ -498,7 +498,7 @@ async fn component(
     let (_, found, _) = visible_component(&state, &caller, &id).await?;
     let db = state.db().conn();
     let scan = db
-        .query_one(Statement::from_sql_and_values(
+        .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT cs.state, cs.scanned_at, \
                     CASE WHEN cs.inventory_id IS NULL THEN NULL ELSE \
@@ -520,7 +520,7 @@ async fn component(
         }
         None => {
             let queued = db
-                .query_one(Statement::from_sql_and_values(
+                .query_one_raw(Statement::from_sql_and_values(
                     DbBackend::Postgres,
                     "SELECT EXISTS (SELECT 1 FROM scan_queue WHERE component_id = $1) AS queued",
                     [found.id.into()],
@@ -537,7 +537,7 @@ async fn component(
         }
     };
     let current = db
-        .query_one(Statement::from_sql_and_values(
+        .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT r.attributes #>> '{policy,name}' AS policy, cp.revision, \
                     pv.blocked, pv.state, pv.critical, pv.high, pv.medium, pv.low, pv.unknown, \
@@ -593,7 +593,7 @@ async fn component(
         .and_then(Value::as_str)
         .map(str::to_owned);
     let rows = db
-        .query_all(Statement::from_sql_and_values(
+        .query_all_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             format!(
                 "SELECT a.id, a.aliases, a.severity, a.score::float8 AS score, a.summary, \
@@ -674,7 +674,7 @@ async fn visible_count(
         let full = params.bind(scope.full.clone());
         let id = params.bind(advisory.to_owned());
         let row = db
-            .query_one(statement(
+            .query_one_raw(statement(
                 format!(
                     "SELECT count(DISTINCT c.id) AS n {HITS} \
                      WHERE a.id = {id} AND c.repository = ANY({full}) AND {HAS_ASSET}"
@@ -693,7 +693,7 @@ async fn visible_count(
         let id = params.bind(advisory.to_owned());
         let size = params.bind((cap + 1) as i64);
         let rows = db
-            .query_all(statement(
+            .query_all_raw(statement(
                 format!(
                     "SELECT c.id, c.repository, {PATHS} AS paths {HITS} \
                      WHERE a.id = {id} AND c.repository = ANY({selected}) \
@@ -753,7 +753,7 @@ async fn advisory(
         return Err(missing());
     }
     let row = db
-        .query_one(Statement::from_sql_and_values(
+        .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT id, aliases, summary, severity, score::float8 AS score, malicious, \
                     published_at, modified_at, withdrawn_at, document #> '{references}' AS refs \
@@ -764,7 +764,7 @@ async fn advisory(
         .ok_or_else(missing)?;
     let (references, references_truncated) = references(row.try_get("", "refs")?);
     let affected_rows = db
-        .query_all(Statement::from_sql_and_values(
+        .query_all_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT ecosystem, name, ranges, versions FROM advisory_affected \
              WHERE advisory_id = $1 ORDER BY ecosystem, name LIMIT $2",
@@ -900,7 +900,7 @@ async fn full_tallies(
     let mut params = Params::default();
     let full = params.bind(scope.full.clone());
     let rows = db
-        .query_all(statement(
+        .query_all_raw(statement(
             format!(
                 "SELECT c.repository, min(c.format) AS format, \
                         count(*) FILTER (WHERE cs.state = 'scanned') AS scanned, \
@@ -923,7 +923,7 @@ async fn full_tallies(
     let mut params = Params::default();
     let full = params.bind(scope.full.clone());
     let rows = db
-        .query_all(statement(
+        .query_all_raw(statement(
             format!(
                 "SELECT p.repository, count(DISTINCT p.component_id) AS vulnerable, {counts} \
                  FROM (SELECT c.id AS component_id, c.repository, a.id AS advisory, a.severity \
@@ -962,7 +962,7 @@ async fn selected_tally(
     let rows = state
         .db()
         .conn()
-        .query_all(statement(
+        .query_all_raw(statement(
             format!(
                 "SELECT c.id, c.repository, c.format, cs.state, {blocked} AS blocked, {PATHS} AS paths, \
                         f.critical, f.high, f.medium, f.low, f.unknown \

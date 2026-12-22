@@ -16,7 +16,9 @@ use astrum_scan::inline;
 use astrum_scan::worker::ScanError;
 use async_trait::async_trait;
 use chrono::{DateTime, TimeDelta, Utc};
-use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, DbErr, Statement};
+use sea_orm::{
+    ConnectionTrait, DatabaseConnection, DatabaseConnectionType, DbBackend, DbErr, Statement,
+};
 use serde_json::{Value, json};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
 
@@ -105,8 +107,8 @@ fn permits_for(pool: Option<u32>) -> usize {
 }
 
 fn pool_size(db: &DatabaseConnection) -> Option<u32> {
-    match db {
-        DatabaseConnection::SqlxPostgresPoolConnection(_) => Some(
+    match db.inner {
+        DatabaseConnectionType::SqlxPostgresPoolConnection(_) => Some(
             db.get_postgres_connection_pool()
                 .options()
                 .get_max_connections(),
@@ -279,7 +281,7 @@ async fn read(
     subject: &str,
 ) -> Result<Option<Read>, DbErr> {
     let row = db
-        .query_one(Statement::from_sql_and_values(
+        .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT r.attributes #>> '{policy,name}' AS current, r.type AS kind, v.policy, \
                     v.policy_revision, v.state, v.blocked, v.reasons \
@@ -312,7 +314,7 @@ async fn read(
 
 async fn identity(db: &DatabaseConnection, component_id: i64) -> Result<Option<Identity>, DbErr> {
     let row = db
-        .query_one(Statement::from_sql_and_values(
+        .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT namespace, name, version FROM component WHERE id = $1",
             [component_id.into()],
@@ -638,7 +640,7 @@ impl PolicyGate {
         {
             return;
         }
-        let upsert = db.execute(Statement::from_sql_and_values(
+        let upsert = db.execute_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "INSERT INTO cooldown_wait (repository, component_id, published_at, available_at, blocked) \
              VALUES ($1, $2, $3, $4, $5) \
@@ -913,7 +915,7 @@ async fn enqueue_notice(
     detail: &str,
 ) -> Result<u64, DbErr> {
     let row = db
-        .query_one(Statement::from_sql_and_values(
+        .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "WITH claim AS (\
                INSERT INTO policy_blocked_notice (component_id, noticed_at) \
@@ -949,7 +951,7 @@ async fn license_refusal(
         return Ok(None);
     }
     let row = db
-        .query_one(Statement::from_sql_and_values(
+        .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT c.format, c.namespace, c.name, c.version, clock_timestamp() AS now, \
                     l.state, l.expression, l.ids \

@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 async fn tables(db: &astrum_db::Database) -> Vec<String> {
     db.conn()
-        .query_all(Statement::from_sql_and_values(
+        .query_all_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT table_name::text AS name FROM information_schema.tables WHERE table_schema = $1 ORDER BY 1",
             [db.schema().into()],
@@ -72,7 +72,7 @@ async fn every_migration_can_be_taken_back() {
         from_cooldown
     );
     let left = conn
-        .query_one(Statement::from_string(
+        .query_one_raw(Statement::from_string(
             DbBackend::Postgres,
             "SELECT count(*) AS n FROM policy_exception".to_owned(),
         ))
@@ -121,7 +121,7 @@ async fn taking_back_the_customer_schema_drops_every_narrowed_token() {
         "{reverted:?}"
     );
     let names: Vec<String> = conn
-        .query_all(Statement::from_string(
+        .query_all_raw(Statement::from_string(
             DbBackend::Postgres,
             "SELECT name FROM access_token ORDER BY name".to_owned(),
         ))
@@ -286,7 +286,7 @@ async fn the_old_default_title_loses_globalart_and_own_titles_stay() {
 
 async fn function_definitions(db: &astrum_db::Database) -> Vec<String> {
     db.conn()
-        .query_all(Statement::from_string(
+        .query_all_raw(Statement::from_string(
             DbBackend::Postgres,
             "SELECT pg_get_functiondef(p.oid) AS def FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = current_schema() AND p.proname IN ('notification_asset_stored', 'notification_component_changed') ORDER BY p.proname",
         ))
@@ -299,7 +299,7 @@ async fn function_definitions(db: &astrum_db::Database) -> Vec<String> {
 
 async fn events_of(db: &astrum_db::Database, name: &str) -> Vec<String> {
     db.conn()
-        .query_one(Statement::from_sql_and_values(
+        .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT events FROM notification_channel WHERE name = $1",
             [name.into()],
@@ -336,7 +336,7 @@ async fn policy_dirty_rows_follow_their_repository() {
         .await
         .unwrap();
     let left = conn
-        .query_one(Statement::from_string(
+        .query_one_raw(Statement::from_string(
             DbBackend::Postgres,
             "SELECT count(*) AS n FROM policy_dirty".to_owned(),
         ))
@@ -348,7 +348,7 @@ async fn policy_dirty_rows_follow_their_repository() {
 
 async fn number(db: &astrum_db::Database, sql: &str) -> i64 {
     db.conn()
-        .query_one(Statement::from_string(DbBackend::Postgres, sql.to_owned()))
+        .query_one_raw(Statement::from_string(DbBackend::Postgres, sql.to_owned()))
         .await
         .unwrap()
         .unwrap()

@@ -3,8 +3,9 @@ use std::fmt;
 use astrum_db::entity::blob_store;
 use sea_orm::sea_query::{Expr, Func};
 use sea_orm::{
-    ActiveValue, ColumnTrait, ConnectionTrait, DbBackend, DbErr, EntityTrait, QueryFilter,
-    QueryOrder, RuntimeErr, SqlErr, Statement, TransactionTrait, sqlx,
+    ActiveValue, ColumnTrait, ConnectionTrait, DbBackend, DbErr, EntityTrait, ExprTrait,
+    QueryFilter, QueryOrder, RuntimeErr, SqlErr, Statement, TransactionSession, TransactionTrait,
+    sqlx,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -256,7 +257,7 @@ pub async fn delete(
 ) -> Result<bool, Error> {
     let txn = db.begin().await?;
     let locked = txn
-        .query_one(Statement::from_sql_and_values(
+        .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             LOCK_STORE,
             [name.into()],
@@ -293,7 +294,7 @@ pub async fn delete(
 
 async fn named_by_asset(db: &impl ConnectionTrait, name: &str) -> Result<bool, Error> {
     let row = db
-        .query_one(Statement::from_sql_and_values(
+        .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             NAMED_BY_ASSET,
             [name.into()],
@@ -348,7 +349,7 @@ pub async fn promote(
         .filter(blob_store::Column::Name.eq(name))
         .exec(&txn)
         .await?;
-    txn.execute(Statement::from_sql_and_values(
+    txn.execute_raw(Statement::from_sql_and_values(
         DbBackend::Postgres,
         "UPDATE blob_store_metrics SET store = $2, updated_at = now() WHERE store = $1",
         [name.into(), member.into()],
@@ -365,9 +366,12 @@ fn still_referenced(error: &DbErr) -> bool {
     ) {
         return true;
     }
-    let (DbErr::Exec(RuntimeErr::SqlxError(sqlx::Error::Database(database)))
-    | DbErr::Query(RuntimeErr::SqlxError(sqlx::Error::Database(database)))) = error
+    let (DbErr::Exec(RuntimeErr::SqlxError(sqlx_error))
+    | DbErr::Query(RuntimeErr::SqlxError(sqlx_error))) = error
     else {
+        return false;
+    };
+    let sqlx::Error::Database(database) = &**sqlx_error else {
         return false;
     };
     database.code().as_deref() == Some(RESTRICT_VIOLATION)

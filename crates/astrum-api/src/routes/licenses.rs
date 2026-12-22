@@ -176,7 +176,7 @@ fn text_param<'a>(
 
 async fn spellings(db: &DatabaseConnection, wanted: &str) -> Result<Vec<String>, ApiError> {
     let rows = db
-        .query_all(Statement::from_string(
+        .query_all_raw(Statement::from_string(
             DbBackend::Postgres,
             "SELECT DISTINCT unnest(ids) AS id FROM component_license",
         ))
@@ -284,7 +284,7 @@ async fn fetch(
          ORDER BY c.repository, c.id LIMIT {size}",
         where_clause = conditions.join(" AND "),
     );
-    let rows = db.query_all(statement(sql, params)).await?;
+    let rows = db.query_all_raw(statement(sql, params)).await?;
     Ok(rows.iter().map(Row::read).collect::<Result<Vec<_>, _>>()?)
 }
 
@@ -307,7 +307,7 @@ async fn count(
         where_clause = conditions.join(" AND "),
     );
     let row = db
-        .query_one(statement(sql, params))
+        .query_one_raw(statement(sql, params))
         .await?
         .ok_or_else(|| ApiError::internal(anyhow::anyhow!("a count returned no row")))?;
     let total: i64 = row.try_get("", "n")?;
