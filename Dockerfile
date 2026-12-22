@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-FROM node:22-bookworm-slim AS web
+FROM node:26-trixie-slim AS web
 
 # The translations are pulled from Ownlate here, so the image carries them and git does not.
 # I18N_CACHE_BUST keeps a cached layer from carrying stale translations: change it to pull them again.
@@ -9,8 +9,10 @@ ARG ASTRUM_OWNLATE_PROJECT=f1f93c0e-4902-434d-a551-e94ba7e1e304
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
     CI=true
 
+RUN npm install --global corepack@0.37.0
+
 WORKDIR /src/web
-COPY web/package.json web/pnpm-lock.yaml ./
+COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
 RUN --mount=type=cache,target=/root/.cache/node/corepack,sharing=locked \
     --mount=type=cache,target=/root/.local/share/pnpm/store,sharing=locked \
     corepack pnpm install --frozen-lockfile
@@ -22,10 +24,10 @@ RUN I18N_CACHE_BUST="${I18N_CACHE_BUST}" node /src/tools/i18n/i18n.mjs pull \
 RUN --mount=type=cache,target=/root/.cache/node/corepack,sharing=locked \
     corepack pnpm build
 
-FROM rust:1.98.0-trixie AS chef
+FROM rust:1.100.1-trixie AS chef
 
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
-    cargo install cargo-chef --locked --version 0.1.78
+    cargo install cargo-chef --locked --version 0.1.79
 
 WORKDIR /src
 
