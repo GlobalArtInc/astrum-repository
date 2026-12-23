@@ -1,21 +1,18 @@
-# Security Policy
+# Security policy
 
-## Supported Versions
+## Supported versions
 
-Use this section to tell people about which versions of your project are
-currently being supported with security updates.
+Security fixes go into the latest release of Astrum Repository. Older releases do not get separate patches:
+upgrade to the latest one, as described in the [upgrade guide](docs/operate/upgrade.md).
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 5.1.x   | :white_check_mark: |
-| 5.0.x   | :x:                |
-| 4.0.x   | :white_check_mark: |
-| < 4.0   | :x:                |
+## Reporting a vulnerability
 
-## Reporting a Vulnerability
+Please report a vulnerability privately, not in a public issue or pull request. Write to
+[hello@globalart.dev](mailto:hello@globalart.dev) with "Astrum Repository security" in the subject and include:
 
-Use this section to tell people how to report a vulnerability.
+- the version or the commit you checked;
+- what an attacker needs (an account, a role, a repository of a certain format) and what they gain;
+- the steps or a small test that show the problem.
 
-Tell them where to go, how often they can expect to get an update on a
-reported vulnerability, what to expect if the vulnerability is accepted or
-declined, etc.
+Please test only on an installation of your own, and give us time to release a fix before you publish the
+details. Tell us if you want to be credited in the advisory.

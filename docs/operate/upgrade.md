@@ -31,6 +31,20 @@ Stop the server, restore the backup taken in step 2 and start the previous versi
 
 ## Upgrade notes
 
+### 3.2.1
+
+This is a security release: install it on every server that people open in a browser. The update needs no
+steps of its own and does not change the database.
+
+A file stored in a repository could run scripts with the session of the signed-in user who opened its
+address. Files are now served with `Content-Security-Policy: sandbox` and `X-Content-Type-Options: nosniff`.
+What can change on an existing installation:
+
+- An HTML page opened straight from a repository, for example from a raw repository whose content disposition
+  is `inline`, is shown without its scripts and forms. Publish interactive sites and reports from a web server
+  on another domain.
+- Package managers and other command-line clients ignore these headers and work as before.
+
 ### 3.2.0
 
 The update needs no steps of its own and does not change the database. What can change on an existing
