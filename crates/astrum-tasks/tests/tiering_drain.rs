@@ -131,7 +131,7 @@ async fn lapse(world: &World, store: &str, id: Uuid) {
     world
         .db
         .conn()
-        .execute(Statement::from_sql_and_values(
+        .execute_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "UPDATE blob_hold SET held_until = now() - interval '1 minute' \
              WHERE blob_store = $1 AND blob_id = $2",

@@ -27,7 +27,7 @@ pub async fn claim(
     lease: Duration,
 ) -> Result<Vec<Claimed>, DbErr> {
     let rows = db
-        .query_all(Statement::from_sql_and_values(
+        .query_all_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "UPDATE scan_queue SET attempts = attempts + 1, \
                next_attempt_at = now() + make_interval(secs => $1) \
@@ -51,7 +51,7 @@ pub async fn claim(
 }
 
 pub async fn queue_component(db: &DatabaseConnection, component_id: i64) -> Result<(), DbErr> {
-    db.execute(Statement::from_sql_and_values(
+    db.execute_raw(Statement::from_sql_and_values(
         DbBackend::Postgres,
         "INSERT INTO scan_queue (component_id, reason) \
          SELECT id, 'gate' FROM component WHERE id = $1 \
@@ -76,7 +76,7 @@ pub async fn claim_component(
     lease: Duration,
 ) -> Result<Claim, DbErr> {
     let row = db
-        .query_one(Statement::from_sql_and_values(
+        .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "UPDATE scan_queue SET attempts = attempts + 1, \
                next_attempt_at = now() + make_interval(secs => $2) \
@@ -95,7 +95,7 @@ pub async fn claim_component(
         }));
     }
     let waiting = db
-        .query_one(Statement::from_sql_and_values(
+        .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT next_attempt_at > now() AS waiting FROM scan_queue WHERE component_id = $1",
             [component_id.into()],
@@ -121,7 +121,7 @@ pub async fn renew(
     let ids: Vec<i64> = items.iter().map(|item| item.component_id).collect();
     let attempts: Vec<i32> = items.iter().map(|item| item.attempts).collect();
     let queued: Vec<DateTime<Utc>> = items.iter().map(|item| item.queued_at).collect();
-    db.execute(Statement::from_sql_and_values(
+    db.execute_raw(Statement::from_sql_and_values(
         DbBackend::Postgres,
         "UPDATE scan_queue q SET next_attempt_at = now() + make_interval(secs => $4) \
          FROM unnest($1::bigint[], $2::int[], $3::timestamptz[]) \
@@ -145,7 +145,7 @@ pub async fn retry_later(
     delay: Duration,
 ) -> Result<(), DbErr> {
     let moved = db
-        .execute(Statement::from_sql_and_values(
+        .execute_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "UPDATE scan_queue SET next_attempt_at = now() + make_interval(secs => $2) \
              WHERE component_id = $1 AND attempts = $3 AND queued_at = $4",
@@ -173,7 +173,7 @@ pub async fn give_up(db: &DatabaseConnection, item: Claimed, message: &str) -> R
         return txn.commit().await;
     }
     let before = previous_digest(&txn, item.component_id).await?;
-    txn.execute(Statement::from_sql_and_values(
+    txn.execute_raw(Statement::from_sql_and_values(
         DbBackend::Postgres,
         "INSERT INTO component_scan (component_id, repository, state, error) \
          SELECT id, repository, $2, $3 FROM component WHERE id = $1 \
@@ -268,7 +268,7 @@ pub async fn record_inventory(
 
 async fn has_scan(txn: &DatabaseTransaction, component_id: i64) -> Result<bool, DbErr> {
     Ok(txn
-        .query_one(Statement::from_sql_and_values(
+        .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT 1 AS found FROM component_scan WHERE component_id = $1",
             [component_id.into()],
@@ -279,7 +279,7 @@ async fn has_scan(txn: &DatabaseTransaction, component_id: i64) -> Result<bool, 
 
 async fn begin_write(txn: &DatabaseTransaction, component_id: i64) -> Result<bool, DbErr> {
     let repository = txn
-        .query_one(Statement::from_sql_and_values(
+        .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT 1 AS found FROM repository r JOIN component c ON c.repository = r.name \
              WHERE c.id = $1 FOR KEY SHARE OF r",
@@ -290,7 +290,7 @@ async fn begin_write(txn: &DatabaseTransaction, component_id: i64) -> Result<boo
         return Ok(false);
     }
     let component = txn
-        .query_one(Statement::from_sql_and_values(
+        .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT 1 AS found FROM component WHERE id = $1 FOR KEY SHARE",
             [component_id.into()],
@@ -301,7 +301,7 @@ async fn begin_write(txn: &DatabaseTransaction, component_id: i64) -> Result<boo
 
 async fn owns(txn: &DatabaseTransaction, item: Claimed) -> Result<bool, DbErr> {
     let row = txn
-        .query_one(Statement::from_sql_and_values(
+        .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT attempts, queued_at FROM scan_queue WHERE component_id = $1 FOR UPDATE",
             [item.component_id.into()],
@@ -337,7 +337,7 @@ async fn upsert_inventory(
     extractor: i32,
 ) -> Result<i64, DbErr> {
     let row = txn
-        .query_one(Statement::from_sql_and_values(
+        .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "INSERT INTO sca_inventory (key, source, extractor, complete) VALUES ($1, $2, $3, $4) \
              ON CONFLICT (key) DO UPDATE SET source = EXCLUDED.source, \
@@ -377,7 +377,7 @@ async fn lock_packages(
             column(|package| &package.purl).into(),
         ]
     };
-    txn.execute(Statement::from_sql_and_values(
+    txn.execute_raw(Statement::from_sql_and_values(
         DbBackend::Postgres,
         "INSERT INTO sca_package (ecosystem, name, version, purl) \
          SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::text[]) \
@@ -387,7 +387,7 @@ async fn lock_packages(
     ))
     .await?;
     let rows = txn
-        .query_all(Statement::from_sql_and_values(
+        .query_all_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT p.id FROM sca_package p \
              JOIN unnest($1::text[], $2::text[], $3::text[]) AS wanted(ecosystem, name, version) \
@@ -420,7 +420,7 @@ async fn replace_links(
     inventory_id: i64,
     package_ids: &[i64],
 ) -> Result<(), DbErr> {
-    txn.execute(Statement::from_sql_and_values(
+    txn.execute_raw(Statement::from_sql_and_values(
         DbBackend::Postgres,
         "DELETE FROM sca_inventory_package WHERE inventory_id = $1",
         [inventory_id.into()],
@@ -429,7 +429,7 @@ async fn replace_links(
     if package_ids.is_empty() {
         return Ok(());
     }
-    txn.execute(Statement::from_sql_and_values(
+    txn.execute_raw(Statement::from_sql_and_values(
         DbBackend::Postgres,
         "INSERT INTO sca_inventory_package (inventory_id, package_id) \
          SELECT $1, linked FROM unnest($2::bigint[]) AS linked ORDER BY linked \
@@ -446,7 +446,7 @@ async fn replace_license(
     fact: Option<&LicenseFact>,
 ) -> Result<(), DbErr> {
     let Some(fact) = fact else {
-        txn.execute(Statement::from_sql_and_values(
+        txn.execute_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "DELETE FROM component_license WHERE component_id = $1",
             [component_id.into()],
@@ -460,7 +460,7 @@ async fn replace_license(
         license::State::Spdx | license::State::Mapped => Some(normalised.text),
         license::State::Unknown | license::State::None => None,
     };
-    txn.execute(Statement::from_sql_and_values(
+    txn.execute_raw(Statement::from_sql_and_values(
         DbBackend::Postgres,
         "INSERT INTO component_license (component_id, declared, source, expression, ids, state) \
          VALUES ($1, $2, $3, $4, $5, $6) \
@@ -487,7 +487,7 @@ async fn upsert_scan(
     digest: Option<&str>,
     state: State,
 ) -> Result<(), DbErr> {
-    txn.execute(Statement::from_sql_and_values(
+    txn.execute_raw(Statement::from_sql_and_values(
         DbBackend::Postgres,
         "INSERT INTO component_scan (component_id, repository, inventory_id, digest, state) \
          VALUES ($1, $2, $3, $4, $5) \
@@ -508,7 +508,7 @@ async fn upsert_scan(
 
 async fn dequeue(txn: &DatabaseTransaction, item: Claimed) -> Result<(), DbErr> {
     let deleted = txn
-        .execute(Statement::from_sql_and_values(
+        .execute_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "DELETE FROM scan_queue WHERE component_id = $1 AND attempts = $2 AND queued_at = $3",
             [
@@ -525,7 +525,7 @@ async fn dequeue(txn: &DatabaseTransaction, item: Claimed) -> Result<(), DbErr> 
 }
 
 async fn requeue_changed(db: &impl ConnectionTrait, item: Claimed) -> Result<(), DbErr> {
-    db.execute(Statement::from_sql_and_values(
+    db.execute_raw(Statement::from_sql_and_values(
         DbBackend::Postgres,
         "UPDATE scan_queue SET attempts = 0, next_attempt_at = now() \
          WHERE component_id = $1 AND attempts = $2 AND queued_at <> $3",

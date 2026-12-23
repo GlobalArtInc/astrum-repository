@@ -45,7 +45,7 @@ pub async fn fan_out(db: &DatabaseConnection, config: &Config, marked: &[Marked]
 
 pub async fn sweep(db: &DatabaseConnection, config: &Config) -> Result<Rejudged, DbErr> {
     let rows = db
-        .query_all(Statement::from_sql_and_values(
+        .query_all_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "UPDATE sca_package SET rejudge_at = clock_timestamp() \
              WHERE id IN (\
@@ -73,7 +73,7 @@ async fn clear(db: &DatabaseConnection, finished: &[Marked]) -> Result<(), DbErr
     }
     let ids: Vec<i64> = finished.iter().map(|item| item.package_id).collect();
     let tokens: Vec<DateTime<Utc>> = finished.iter().map(|item| item.token).collect();
-    db.execute(Statement::from_sql_and_values(
+    db.execute_raw(Statement::from_sql_and_values(
         DbBackend::Postgres,
         "UPDATE sca_package SET rejudge_at = NULL WHERE id IN (\
            SELECT p.id FROM sca_package p \
@@ -108,7 +108,7 @@ async fn fan_out_package(
     let mut after = 0i64;
     loop {
         let row = db
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 DbBackend::Postgres,
                 sql.clone(),
                 [marked.package_id.into(), after.into(), chunk.into()],

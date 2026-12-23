@@ -337,7 +337,7 @@ pub async fn delete(ctx: &Ctx, request: &Removal<'_>) -> Result<String, Refusal>
     }
     let seen = signature_of(&bundle);
     let txn = ctx.db().begin().await?;
-    txn.query_one(statement(
+    txn.query_one_raw(statement(
         SET_CONTEXT,
         vec![REPLICATED.into(), ctx.uploader().into()],
     ))
@@ -384,7 +384,7 @@ pub async fn delete(ctx: &Ctx, request: &Removal<'_>) -> Result<String, Refusal>
     let blobs = Blob::find_by_statement(statement(COMPONENT_BLOBS, vec![locked.id.into()]))
         .all(&txn)
         .await?;
-    txn.execute(statement(DELETE_COMPONENT, vec![locked.id.into()]))
+    txn.execute_raw(statement(DELETE_COMPONENT, vec![locked.id.into()]))
         .await?;
     txn.commit().await?;
     for blob in blobs {

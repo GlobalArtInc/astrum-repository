@@ -91,7 +91,7 @@ async fn get(fixture: &Fixture, auth: Auth<'_>, uri: &str) -> Reply {
 
 async fn execute(fixture: &Fixture, sql: &str) {
     let db = fixture.state.db().conn();
-    db.execute(Statement::from_string(DbBackend::Postgres, sql))
+    db.execute_raw(Statement::from_string(DbBackend::Postgres, sql))
         .await
         .unwrap();
 }

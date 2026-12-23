@@ -868,7 +868,7 @@ async fn signing_keys_are_kept_sealed_in_the_repository_configuration() {
         .state
         .db()
         .conn()
-        .query_one(sea_orm::Statement::from_string(
+        .query_one_raw(sea_orm::Statement::from_string(
             sea_orm::DbBackend::Postgres,
             "SELECT attributes::text AS a FROM repository WHERE name = 'hex-keys'",
         ))

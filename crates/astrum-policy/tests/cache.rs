@@ -189,7 +189,7 @@ async fn a_refresh_that_started_before_invalidate_is_not_taken_for_fresh() {
     tokio::time::timeout(Duration::from_secs(20), async {
         loop {
             let waiting = conn
-                .query_one(Statement::from_string(
+                .query_one_raw(Statement::from_string(
                     DbBackend::Postgres,
                     "SELECT count(*) AS n FROM pg_locks l \
                      JOIN pg_stat_activity a ON a.pid = l.pid \

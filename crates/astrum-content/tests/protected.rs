@@ -225,7 +225,7 @@ async fn waiting_pid(world: &World, gated: bool) {
         let rows = world
             .db
             .conn()
-            .query_all(Statement::from_string(DbBackend::Postgres, sql.clone()))
+            .query_all_raw(Statement::from_string(DbBackend::Postgres, sql.clone()))
             .await
             .unwrap();
         if !rows.is_empty() {

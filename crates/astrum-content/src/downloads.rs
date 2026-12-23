@@ -121,7 +121,7 @@ impl Downloads {
             days.push(day);
             counts.push(count);
         }
-        db.execute(Statement::from_sql_and_values(
+        db.execute_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "WITH counted AS ( \
                SELECT * FROM unnest($1::bigint[], $2::integer[], $3::bigint[]) AS counted(id, day, count) \
@@ -168,7 +168,7 @@ impl Downloads {
             downloads.push(usage.downloads);
             bytes.push(usage.bytes);
         }
-        db.execute(Statement::from_sql_and_values(
+        db.execute_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "WITH counted AS ( \
                SELECT * FROM unnest($1::uuid[], $2::text[], $3::text[], $4::integer[], $5::bigint[], $6::bigint[]) \
@@ -212,7 +212,7 @@ impl Downloads {
         }
         .clamp(1, TOKEN_DAYS_KEPT_MAX);
         let result = db
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DbBackend::Postgres,
                 "DELETE FROM token_download_day WHERE day < DATE '1970-01-01' + $1::integer",
                 [(i64::from(today()) - kept + 1)
@@ -225,7 +225,7 @@ impl Downloads {
 
     pub(crate) async fn prune(db: &DatabaseConnection) -> Result<u64, ContentError> {
         let result = db
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DbBackend::Postgres,
                 "DELETE FROM asset_download_day WHERE day < DATE '1970-01-01' + $1::integer",
                 [(today() - DOWNLOAD_DAYS_KEPT + 1).into()],

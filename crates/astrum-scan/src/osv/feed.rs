@@ -99,7 +99,7 @@ fn feed_of(row: &QueryResult) -> Result<Feed, DbErr> {
 }
 
 pub async fn feeds(db: &impl ConnectionTrait) -> Result<Vec<Feed>, DbErr> {
-    db.query_all(Statement::from_string(
+    db.query_all_raw(Statement::from_string(
         DbBackend::Postgres,
         "SELECT ecosystem, etag, records, synced_at, attempted_at, last_error \
          FROM advisory_feed ORDER BY ecosystem",
@@ -140,7 +140,7 @@ pub async fn stale(
 async fn failed(db: &DatabaseConnection, ecosystem: &str, message: &str) {
     let message: String = message.chars().take(MAX_ERROR_CHARS).collect();
     let written = db
-        .execute(Statement::from_sql_and_values(
+        .execute_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "UPDATE advisory_feed SET last_error = $2 WHERE ecosystem = $1",
             [ecosystem.into(), message.into()],
@@ -186,7 +186,7 @@ async fn run(
     cancelled: &(dyn Fn() -> bool + Send + Sync),
 ) -> Result<Outcome, SyncError> {
     let row = db
-        .query_one(Statement::from_sql_and_values(
+        .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "INSERT INTO advisory_feed (ecosystem, attempted_at) VALUES ($1, now()) \
              ON CONFLICT (ecosystem) DO UPDATE SET attempted_at = now() RETURNING etag",
@@ -204,7 +204,7 @@ async fn run(
     };
     let (file, new_etag) = match fetched {
         Fetched::NotModified => {
-            db.execute(Statement::from_sql_and_values(
+            db.execute_raw(Statement::from_sql_and_values(
                 DbBackend::Postgres,
                 "UPDATE advisory_feed SET synced_at = now(), last_error = NULL WHERE ecosystem = $1",
                 [ecosystem.into()],
@@ -230,7 +230,7 @@ async fn run(
         return Err(error.into());
     }
     let txn = db.begin().await?;
-    txn.execute(Statement::from_sql_and_values(
+    txn.execute_raw(Statement::from_sql_and_values(
         DbBackend::Postgres,
         "UPDATE advisory_feed SET etag = $2, records = $3, synced_at = now(), last_error = NULL \
          WHERE ecosystem = $1",

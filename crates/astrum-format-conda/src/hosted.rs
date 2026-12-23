@@ -10,7 +10,8 @@ use astrum_repo::config::WritePolicy;
 use futures_util::TryStreamExt;
 use sea_orm::sea_query::Expr;
 use sea_orm::{
-    ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, QueryOrder, Statement, TransactionTrait,
+    ColumnTrait, ConnectionTrait, EntityTrait, ExprTrait, QueryFilter, QueryOrder, Statement,
+    TransactionTrait,
 };
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
@@ -283,7 +284,7 @@ pub async fn refresh(ctx: &Ctx, channel: &str, force: bool) -> Result<(), Conten
         return Ok(());
     }
     let txn = ctx.db().begin().await?;
-    txn.execute(Statement::from_sql_and_values(
+    txn.execute_raw(Statement::from_sql_and_values(
         txn.get_database_backend(),
         "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
         [format!("conda:{}:{channel}", ctx.name()).into()],
@@ -379,7 +380,7 @@ pub async fn read_info(
             package::read_conda(&source).await.map_err(bad)
         }
         PackageType::TarBz2 => {
-            let prefix = read_range(ctx, written, written.size.min(TAR_PREFIX)).await?;
+            let prefix = read_range(ctx, written, Ord::min(written.size, TAR_PREFIX)).await?;
             let whole = prefix.len() as u64 >= written.size;
             let first =
                 tokio::task::spawn_blocking(move || package::read_tar_bz2(prefix.as_slice()))
@@ -418,7 +419,7 @@ async fn place(
     let kind = match &target {
         Target::Path { file, .. } => file.kind,
         Target::Channel { file_name, .. } => {
-            let prefix = read_range(ctx, written, written.size.min(8)).await?;
+            let prefix = read_range(ctx, written, Ord::min(written.size, 8)).await?;
             package::kind_of(*file_name, &prefix).ok_or_else(|| {
                 ContentError::BadRequest(
                     "Not a valid conda package: use a .conda or .tar.bz2 file".to_owned(),

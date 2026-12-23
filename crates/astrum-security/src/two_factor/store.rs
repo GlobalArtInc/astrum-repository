@@ -289,11 +289,11 @@ pub(super) async fn insert_ceremony(
     conn: &impl ConnectionTrait,
     new: NewCeremony<'_>,
 ) -> Result<String, StoreError> {
-    conn.execute(statement(EXPIRED_CEREMONIES, [])).await?;
+    conn.execute_raw(statement(EXPIRED_CEREMONIES, [])).await?;
     let mut bytes = [0u8; HANDLE_BYTES];
     rand::rng().fill_bytes(&mut bytes);
     let handle = hex(&bytes);
-    conn.execute(statement(
+    conn.execute_raw(statement(
         "INSERT INTO second_factor_ceremony (handle_hash, kind, user_id, realm, state, client_ip, expires_at) \
          VALUES ($1, $2, $3, $4, $5, $6, now() + make_interval(secs => $7::double precision))",
         [
@@ -315,7 +315,7 @@ pub(super) async fn has_factor(
     user_id: &str,
 ) -> Result<bool, StoreError> {
     let row = conn
-        .query_one(statement(
+        .query_one_raw(statement(
             "SELECT EXISTS (SELECT 1 FROM user_second_factor WHERE user_id = $1 \
                  AND (totp_secret IS NOT NULL OR totp_confirmed_at IS NOT NULL)) \
              OR EXISTS (SELECT 1 FROM user_passkey WHERE user_id = $1) AS present",
@@ -331,7 +331,7 @@ async fn webauthn_context(
     user_id: &str,
 ) -> Result<Option<String>, StoreError> {
     let row = conn
-        .query_one(statement(
+        .query_one_raw(statement(
             "SELECT webauthn_handle::text AS context FROM user_second_factor WHERE user_id = $1",
             [user_id.into()],
         ))
@@ -345,7 +345,7 @@ pub async fn ensure_factor_row(
     conn: &impl ConnectionTrait,
     user_id: &str,
 ) -> Result<String, StoreError> {
-    conn.execute(statement(
+    conn.execute_raw(statement(
         "INSERT INTO user_second_factor (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING",
         [user_id.into()],
     ))
@@ -367,14 +367,14 @@ pub(super) async fn lock_user_row(
     create: bool,
 ) -> Result<Option<LockedRow>, StoreError> {
     if create {
-        txn.execute(statement(
+        txn.execute_raw(statement(
             "INSERT INTO user_second_factor (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING",
             [user_id.into()],
         ))
         .await?;
     }
     let row = txn
-        .query_one(statement(
+        .query_one_raw(statement(
             "SELECT requirement, (totp_secret IS NOT NULL OR totp_confirmed_at IS NOT NULL) AS totp, \
                     EXISTS (SELECT 1 FROM user_passkey WHERE user_id = $1) AS passkeys \
              FROM user_second_factor WHERE user_id = $1 FOR UPDATE",
@@ -416,7 +416,7 @@ pub(super) async fn store_codes(
     user_id: &str,
     hashes: &[String],
 ) -> Result<(), StoreError> {
-    conn.execute(statement(
+    conn.execute_raw(statement(
         "DELETE FROM user_recovery_code WHERE user_id = $1",
         [user_id.into()],
     ))
@@ -434,7 +434,7 @@ pub(super) async fn store_codes(
         "INSERT INTO user_recovery_code (user_id, code_hash) VALUES {}",
         rows.join(", ")
     );
-    conn.execute(statement(&sql, values)).await?;
+    conn.execute_raw(statement(&sql, values)).await?;
     Ok(())
 }
 
@@ -451,7 +451,7 @@ impl Security {
         let kind = new.kind;
         let txn = self.db().begin().await?;
         lock_user_row(&txn, user_id, true).await?;
-        txn.execute(statement(
+        txn.execute_raw(statement(
             "DELETE FROM second_factor_ceremony WHERE user_id = $1 AND kind = $2",
             [user_id.into(), kind.as_str().into()],
         ))
@@ -471,7 +471,7 @@ impl Security {
         }
         let row = self
             .db()
-            .query_one(statement(
+            .query_one_raw(statement(
                 &format!(
                     "DELETE FROM second_factor_ceremony \
                      WHERE handle_hash = $1 AND kind = $2 AND expires_at > now() \
@@ -497,7 +497,7 @@ impl Security {
         }
         let row = self
             .db()
-            .query_one(statement(
+            .query_one_raw(statement(
                 &format!(
                     "UPDATE second_factor_ceremony SET attempts = attempts + 1 \
                      WHERE handle_hash = $1 AND kind = $2 AND expires_at > now() AND attempts < $4 \
@@ -519,7 +519,10 @@ impl Security {
     }
 
     pub async fn expire_ceremonies(&self) -> Result<u64, StoreError> {
-        let deleted = self.db().execute(statement(EXPIRED_CEREMONIES, [])).await?;
+        let deleted = self
+            .db()
+            .execute_raw(statement(EXPIRED_CEREMONIES, []))
+            .await?;
         Ok(deleted.rows_affected())
     }
 
@@ -547,7 +550,7 @@ impl Security {
         if locked.totp {
             return Err(StoreError::AlreadyEnrolled);
         }
-        txn.execute(statement(
+        txn.execute_raw(statement(
             "DELETE FROM second_factor_ceremony WHERE user_id = $1 AND kind = $2",
             [user_id.into(), CeremonyKind::TotpEnroll.as_str().into()],
         ))
@@ -565,7 +568,7 @@ impl Security {
         )
         .await?;
         let expires = txn
-            .query_one(statement(
+            .query_one_raw(statement(
                 "SELECT expires_at FROM second_factor_ceremony WHERE handle_hash = $1",
                 [handle_hash(&ceremony).into()],
             ))
@@ -626,7 +629,7 @@ impl Security {
             .await?
             .ok_or_else(|| DbErr::RecordNotFound("second factor row".to_owned()))?;
         let taken = txn
-            .execute(statement(
+            .execute_raw(statement(
                 "DELETE FROM second_factor_ceremony \
                  WHERE handle_hash = $1 AND kind = $2 AND user_id = $3 AND expires_at > now()",
                 [
@@ -642,7 +645,7 @@ impl Security {
         if locked.totp {
             return Err(StoreError::AlreadyEnrolled);
         }
-        txn.execute(statement(
+        txn.execute_raw(statement(
             "UPDATE user_second_factor SET totp_secret = $2, totp_confirmed_at = now(), \
                  totp_last_step = $3, failed_codes = 0, locked_until = NULL, \
                  lock_level = 0, updated_at = now() \
@@ -682,7 +685,7 @@ impl Security {
         if !locked.passkeys && self.effectively_required(locked.requirement, user_id) {
             return Ok(RemoveOutcome::LastFactorRequired);
         }
-        txn.execute(statement(
+        txn.execute_raw(statement(
             "UPDATE user_second_factor SET totp_secret = NULL, totp_confirmed_at = NULL, \
                  totp_last_step = 0, failed_codes = 0, locked_until = NULL, \
                  lock_level = 0, updated_at = now() \
@@ -707,7 +710,7 @@ impl Security {
     ) -> Result<VerifyReport, StoreError> {
         let row = self
             .db()
-            .query_one(statement(
+            .query_one_raw(statement(
                 "SELECT totp_secret, \
                         (totp_secret IS NOT NULL AND locked_until > now()) AS locked, locked_until \
                  FROM user_second_factor WHERE user_id = $1",
@@ -762,7 +765,7 @@ impl Security {
     async fn apply_step(&self, user_id: &str, sealed: &str, step: u64) -> Result<bool, StoreError> {
         let accepted = self
             .db()
-            .execute(statement(
+            .execute_raw(statement(
                 "UPDATE user_second_factor SET totp_last_step = $2, failed_codes = 0, \
                      locked_until = NULL, lock_level = 0, updated_at = now() \
                  WHERE user_id = $1 AND totp_secret = $3 AND totp_confirmed_at IS NOT NULL \
@@ -780,7 +783,7 @@ impl Security {
     async fn record_failed_code(&self, user_id: &str) -> Result<(Verification, bool), StoreError> {
         let row = self
             .db()
-            .query_one(statement(
+            .query_one_raw(statement(
                 "UPDATE user_second_factor SET \
                      failed_codes = CASE WHEN failed_codes + 1 >= $2 THEN 0 ELSE failed_codes + 1 END, \
                      locked_until = CASE WHEN failed_codes + 1 >= $2 \
@@ -838,7 +841,7 @@ impl Security {
             return Ok(RecoveryOutcome::Rejected);
         }
         let row = txn
-            .query_one(statement(
+            .query_one_raw(statement(
                 "WITH used AS (UPDATE user_recovery_code SET used_at = now() \
                      WHERE user_id = $1 AND code_hash = $2 AND used_at IS NULL RETURNING 1) \
                  SELECT (SELECT count(*) FROM used) AS taken, \
@@ -853,7 +856,7 @@ impl Security {
             return Ok(RecoveryOutcome::Rejected);
         }
         let remaining = count(&row, "remaining")?;
-        txn.execute(statement(
+        txn.execute_raw(statement(
             "UPDATE user_second_factor SET failed_codes = 0, \
                  locked_until = NULL, lock_level = 0, updated_at = now() WHERE user_id = $1",
             [user_id.into()],
@@ -899,7 +902,7 @@ impl Security {
         if requirement == Requirement::Required && methods_in(&txn).await? != Methods::Available {
             return Err(StoreError::NoMethodAvailable);
         }
-        txn.execute(statement(
+        txn.execute_raw(statement(
             "INSERT INTO user_second_factor (user_id, requirement) VALUES ($1, $2) \
              ON CONFLICT (user_id) DO UPDATE SET requirement = EXCLUDED.requirement, updated_at = now()",
             [user_id.into(), requirement.as_str().into()],
@@ -922,13 +925,13 @@ impl Security {
             "user_recovery_code",
             "second_factor_ceremony",
         ] {
-            txn.execute(statement(
+            txn.execute_raw(statement(
                 &format!("DELETE FROM {table} WHERE user_id = $1"),
                 [user_id.into()],
             ))
             .await?;
         }
-        txn.execute(statement(
+        txn.execute_raw(statement(
             "UPDATE user_second_factor SET totp_secret = NULL, totp_confirmed_at = NULL, \
                  totp_last_step = 0, failed_codes = 0, locked_until = NULL, lock_level = 0, \
                  enroll_by = CASE WHEN $2::boolean THEN now() ELSE enroll_by END, \
@@ -938,7 +941,7 @@ impl Security {
         ))
         .await?;
         let closed = txn
-            .execute(statement(
+            .execute_raw(statement(
                 "DELETE FROM user_session WHERE user_id = $1",
                 [user_id.into()],
             ))
@@ -961,7 +964,7 @@ impl Security {
     pub async fn summary(&self, user_id: &str) -> Result<Overview, StoreError> {
         let row = self
             .db()
-            .query_one(statement(
+            .query_one_raw(statement(
                 "SELECT f.requirement, f.enroll_by, \
                         COALESCE(f.totp_secret IS NOT NULL OR f.totp_confirmed_at IS NOT NULL, false) AS totp, \
                         CASE WHEN f.locked_until > now() THEN f.locked_until END AS locked_until, \

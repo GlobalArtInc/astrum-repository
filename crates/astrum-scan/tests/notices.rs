@@ -20,7 +20,7 @@ async fn execute(s: &Setup, sql: &str) {
 
 async fn scalar(s: &Setup, sql: &str) -> i64 {
     s.db.conn()
-        .query_one(Statement::from_string(DbBackend::Postgres, sql.to_owned()))
+        .query_one_raw(Statement::from_string(DbBackend::Postgres, sql.to_owned()))
         .await
         .unwrap()
         .unwrap()
@@ -30,7 +30,7 @@ async fn scalar(s: &Setup, sql: &str) -> i64 {
 
 async fn text(s: &Setup, sql: &str) -> String {
     s.db.conn()
-        .query_one(Statement::from_string(DbBackend::Postgres, sql.to_owned()))
+        .query_one_raw(Statement::from_string(DbBackend::Postgres, sql.to_owned()))
         .await
         .unwrap()
         .unwrap()

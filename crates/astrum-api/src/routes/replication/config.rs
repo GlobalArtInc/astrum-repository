@@ -1071,7 +1071,7 @@ async fn update_replication(
         Err(error) => return replication_conflict(&error),
     };
     if held.forgets_sends(&input) {
-        txn.execute(statement(
+        txn.execute_raw(statement(
             "DELETE FROM replication_sent WHERE replication_id = $1",
             vec![id.into()],
         ))

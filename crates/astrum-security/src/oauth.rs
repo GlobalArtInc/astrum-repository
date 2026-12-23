@@ -733,7 +733,7 @@ impl Security {
             .exec(self.db())
             .await?;
         self.db()
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DbBackend::Postgres,
                 "DELETE FROM oauth_client c WHERE c.created_at < $1 \
                  AND NOT EXISTS (SELECT 1 FROM oauth_grant g WHERE g.client_id = c.id) \

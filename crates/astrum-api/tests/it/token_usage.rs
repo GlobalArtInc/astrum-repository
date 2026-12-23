@@ -69,7 +69,7 @@ async fn sql(fixture: &Fixture, statement: &str) {
         .state
         .db()
         .conn()
-        .execute(Statement::from_string(DbBackend::Postgres, statement))
+        .execute_raw(Statement::from_string(DbBackend::Postgres, statement))
         .await
         .unwrap();
 }

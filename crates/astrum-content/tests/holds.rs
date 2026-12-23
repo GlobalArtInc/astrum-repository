@@ -8,7 +8,7 @@ use sea_orm::{ConnectionTrait, DbBackend, Statement};
 use uuid::Uuid;
 
 async fn count(conn: &impl ConnectionTrait, sql: &str) -> i64 {
-    conn.query_one(Statement::from_string(DbBackend::Postgres, sql))
+    conn.query_one_raw(Statement::from_string(DbBackend::Postgres, sql))
         .await
         .unwrap()
         .unwrap()
@@ -18,7 +18,7 @@ async fn count(conn: &impl ConnectionTrait, sql: &str) -> i64 {
 
 async fn held(conn: &impl ConnectionTrait, store: &str, ids: &[Uuid]) -> HashSet<Uuid> {
     let wanted: Vec<String> = ids.iter().map(|id| format!("'{id}'")).collect();
-    conn.query_all(Statement::from_string(
+    conn.query_all_raw(Statement::from_string(
         DbBackend::Postgres,
         format!(
             "SELECT blob_id FROM blob_hold WHERE blob_store = '{store}' AND blob_id IN ({})",
@@ -197,7 +197,7 @@ async fn expired_holds_are_taken_a_batch_at_a_time() {
 }
 
 async fn reasons(conn: &impl ConnectionTrait) -> Vec<(Uuid, String)> {
-    conn.query_all(Statement::from_string(
+    conn.query_all_raw(Statement::from_string(
         DbBackend::Postgres,
         "SELECT blob_id, reason FROM blob_hold ORDER BY reason",
     ))

@@ -6,7 +6,7 @@ pub(super) async fn previous_digest(
     component_id: i64,
 ) -> Result<Option<String>, DbErr> {
     let row = txn
-        .query_one(Statement::from_sql_and_values(
+        .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT digest FROM component_scan WHERE component_id = $1 FOR UPDATE",
             [component_id.into()],
@@ -32,7 +32,7 @@ pub(super) async fn mark_subjects(
     digests.sort();
     digests.dedup();
     let sharing = now.map(|(_, inventory_id)| inventory_id);
-    txn.execute(Statement::from_sql_and_values(
+    txn.execute_raw(Statement::from_sql_and_values(
         DbBackend::Postgres,
         format!(
             "INSERT INTO policy_dirty (repository, subject) \

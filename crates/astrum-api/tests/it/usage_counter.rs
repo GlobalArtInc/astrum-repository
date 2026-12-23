@@ -30,7 +30,7 @@ async fn execute(fixture: &Fixture, sql: &str) {
         .state
         .db()
         .conn()
-        .execute(Statement::from_string(DbBackend::Postgres, sql))
+        .execute_raw(Statement::from_string(DbBackend::Postgres, sql))
         .await
         .unwrap();
 }
@@ -40,7 +40,7 @@ async fn number(fixture: &Fixture, sql: &str) -> i64 {
         .state
         .db()
         .conn()
-        .query_one(Statement::from_string(DbBackend::Postgres, sql))
+        .query_one_raw(Statement::from_string(DbBackend::Postgres, sql))
         .await
         .unwrap()
         .unwrap()
@@ -53,7 +53,7 @@ async fn text(fixture: &Fixture, sql: &str) -> String {
         .state
         .db()
         .conn()
-        .query_one(Statement::from_string(DbBackend::Postgres, sql))
+        .query_one_raw(Statement::from_string(DbBackend::Postgres, sql))
         .await
         .unwrap()
         .unwrap()
@@ -100,7 +100,7 @@ async fn actual(fixture: &Fixture, repository: &str) -> (i64, i64) {
         .state
         .db()
         .conn()
-        .query_one(Statement::from_sql_and_values(
+        .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT count(*)::bigint AS assets, coalesce(sum(size), 0)::bigint AS bytes FROM asset WHERE repository = $1",
             [repository.into()],
@@ -416,7 +416,7 @@ async fn deleting_the_last_asset_and_uploading_into_its_component_cannot_deadloc
 
     let uploader = fixture.state.db().conn().begin().await.unwrap();
     uploader
-        .execute(Statement::from_string(
+        .execute_raw(Statement::from_string(
             DbBackend::Postgres,
             format!("UPDATE component SET updated_at = now() WHERE id = {component}"),
         ))
@@ -437,7 +437,7 @@ async fn deleting_the_last_asset_and_uploading_into_its_component_cannot_deadloc
     }
 
     uploader
-        .execute(Statement::from_string(
+        .execute_raw(Statement::from_string(
             DbBackend::Postgres,
             format!(
                 "INSERT INTO asset (repository, format, path, blob_store, blob_id, size, content_type, sha1, sha256, sha512, md5, component_id) \
@@ -490,7 +490,7 @@ async fn reconcile_corrects_drift_and_waits_for_open_uploads() {
     assert_eq!(agrees(&fixture, "docs").await, (2, 150));
 
     let open = db.begin().await.unwrap();
-    open.execute(Statement::from_string(
+    open.execute_raw(Statement::from_string(
         DbBackend::Postgres,
         "INSERT INTO asset (repository, format, path, blob_store, blob_id, size, content_type, sha1, sha256, sha512, md5) \
          VALUES ('docs', 'raw', '/held.bin', 'default', gen_random_uuid(), 700, 'x', '', '', '', '')",

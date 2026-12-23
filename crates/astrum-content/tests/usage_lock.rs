@@ -84,7 +84,7 @@ async fn waiting_pid(world: &World, gated: bool) -> i64 {
         let rows = world
             .db
             .conn()
-            .query_all(Statement::from_string(DbBackend::Postgres, sql.clone()))
+            .query_all_raw(Statement::from_string(DbBackend::Postgres, sql.clone()))
             .await
             .unwrap();
         if let Some(row) = rows.first() {
@@ -102,7 +102,7 @@ async fn query_of(world: &World, pid: i64) -> String {
     world
         .db
         .conn()
-        .query_one(Statement::from_string(
+        .query_one_raw(Statement::from_string(
             DbBackend::Postgres,
             format!("SELECT query AS q FROM pg_stat_activity WHERE pid = {pid}"),
         ))

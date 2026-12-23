@@ -69,7 +69,7 @@ impl TaskKind for UsageSnapshot {
 
 async fn repository_names(run: &Run) -> Result<Vec<String>, TaskError> {
     run.db()
-        .query_all(Statement::from_string(
+        .query_all_raw(Statement::from_string(
             DbBackend::Postgres,
             "SELECT name FROM repository ORDER BY name",
         ))
@@ -84,7 +84,7 @@ async fn record_repository(run: &Run, repository: &str, day: NaiveDate) -> Resul
         return Ok(());
     };
     run.db()
-        .execute(Statement::from_sql_and_values(
+        .execute_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "INSERT INTO repository_usage_day (repository, day, components, assets, bytes, downloads) \
              VALUES ($1, $2, \
@@ -128,7 +128,7 @@ async fn record_blob_stores(run: &Run, day: NaiveDate) -> Result<usize, TaskErro
         };
         let available = available_space(run, &config.name).await;
         run.db()
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DbBackend::Postgres,
                 "INSERT INTO blob_store_usage_day (store, day, blob_count, total_bytes, available_bytes) \
                  VALUES ($1, $2, $3, $4, $5) \
@@ -184,7 +184,7 @@ async fn prune(run: &Run) -> Result<u64, TaskError> {
     for table in ["repository_usage_day", "blob_store_usage_day"] {
         deleted += run
             .db()
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DbBackend::Postgres,
                 format!("DELETE FROM {table} WHERE day < $1"),
                 [cutoff.into()],

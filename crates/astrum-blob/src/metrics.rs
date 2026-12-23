@@ -47,7 +47,7 @@ impl Metrics {
         let Some(db) = &self.db else {
             return Ok(());
         };
-        db.execute(Statement::from_sql_and_values(
+        db.execute_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             RESET,
             [
@@ -77,7 +77,7 @@ impl Metrics {
             ADD,
             [self.store.clone().into(), count.into(), bytes.into()],
         );
-        if let Err(error) = db.execute(statement).await {
+        if let Err(error) = db.execute_raw(statement).await {
             tracing::warn!(store = %self.store, %error, "the blob store totals were not updated");
         }
     }

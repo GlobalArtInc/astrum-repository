@@ -7,8 +7,8 @@ use astrum_repo::config::WritePolicy;
 use futures_util::TryStreamExt;
 use sea_orm::sea_query::Expr;
 use sea_orm::{
-    ColumnTrait, ConnectionTrait, DatabaseTransaction, DbBackend, EntityTrait, QueryFilter,
-    QueryOrder, Statement, TransactionTrait,
+    ColumnTrait, ConnectionTrait, DatabaseTransaction, DbBackend, EntityTrait, ExprTrait,
+    QueryFilter, QueryOrder, Statement, TransactionTrait,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -251,7 +251,7 @@ impl<'a> Catalog<'a> {
     }
 
     pub async fn read(&self, found: &Asset) -> Reply<Vec<u8>> {
-        let size = found.size.max(0) as u64;
+        let size = Ord::max(found.size, 0) as u64;
         if size > MAX_METADATA {
             return Err(Status::internal(format!("{} is too large", found.path)));
         }
@@ -453,7 +453,7 @@ impl<'a> Catalog<'a> {
 
     pub async fn lock(&self, owner: &str) -> Reply<DatabaseTransaction> {
         let txn = self.ctx.db().begin().await?;
-        txn.execute(Statement::from_sql_and_values(
+        txn.execute_raw(Statement::from_sql_and_values(
             txn.get_database_backend(),
             "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
             [format!("protobuf:{}:{owner}", self.ctx.name()).into()],

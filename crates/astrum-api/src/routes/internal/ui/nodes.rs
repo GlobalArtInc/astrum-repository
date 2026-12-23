@@ -34,7 +34,7 @@ pub fn node_name() -> String {
 
 pub async fn beat(state: &AppState) -> Result<(), DbErr> {
     let db = state.db().conn();
-    db.execute(Statement::from_sql_and_values(
+    db.execute_raw(Statement::from_sql_and_values(
         DbBackend::Postgres,
         "INSERT INTO node (id, name, version, started_at, last_seen) VALUES ($1, $2, $3, $4, now()) \
          ON CONFLICT (id) DO UPDATE SET last_seen = now(), name = excluded.name",
@@ -46,7 +46,7 @@ pub async fn beat(state: &AppState) -> Result<(), DbErr> {
         ],
     ))
     .await?;
-    db.execute(Statement::from_sql_and_values(
+    db.execute_raw(Statement::from_sql_and_values(
         DbBackend::Postgres,
         "DELETE FROM node WHERE last_seen < now() - make_interval(secs => $1)",
         [FORGET_SECONDS.into()],
@@ -59,7 +59,7 @@ pub async fn leave(state: &AppState) {
     let _ = state
         .db()
         .conn()
-        .execute(Statement::from_sql_and_values(
+        .execute_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "DELETE FROM node WHERE id = $1",
             [state.node_id().into()],

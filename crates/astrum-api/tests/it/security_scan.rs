@@ -60,7 +60,7 @@ async fn components(fixture: &Fixture, repository: &str, count: usize) -> Vec<i6
             .state
             .db()
             .conn()
-            .query_one(Statement::from_string(
+            .query_one_raw(Statement::from_string(
                 DbBackend::Postgres,
                 format!(
                     "INSERT INTO component (repository, format, name, version) \
@@ -80,7 +80,7 @@ async fn queued(fixture: &Fixture) -> i64 {
         .state
         .db()
         .conn()
-        .query_one(Statement::from_string(
+        .query_one_raw(Statement::from_string(
             DbBackend::Postgres,
             "SELECT count(*) AS n FROM scan_queue",
         ))

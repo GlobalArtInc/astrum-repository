@@ -27,7 +27,7 @@ pub async fn replace(
 ) -> Result<(), ContentError> {
     let parent = parent.to_string();
     let txn = db.begin().await?;
-    txn.execute(Statement::from_sql_and_values(
+    txn.execute_raw(Statement::from_sql_and_values(
         DbBackend::Postgres,
         "DELETE FROM docker_manifest_child WHERE repository = $1 AND parent = $2",
         vec![repository.into(), parent.clone().into()],
@@ -35,7 +35,7 @@ pub async fn replace(
     .await?;
     if !children.is_empty() {
         let listed: Vec<String> = children.iter().map(ToString::to_string).collect();
-        txn.execute(Statement::from_sql_and_values(
+        txn.execute_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "INSERT INTO docker_manifest_child (repository, parent, child) \
              SELECT $1, $2, child FROM unnest($3::text[]) AS child ON CONFLICT DO NOTHING",
@@ -54,7 +54,7 @@ pub async fn of(
     limit: u64,
 ) -> Result<Vec<Digest>, ContentError> {
     let rows = db
-        .query_all(Statement::from_sql_and_values(
+        .query_all_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT child FROM docker_manifest_child WHERE repository = $1 AND parent = $2 \
              ORDER BY child LIMIT $3",
@@ -84,7 +84,7 @@ pub async fn parents(
     limit: u64,
 ) -> Result<Vec<Digest>, ContentError> {
     let rows = db
-        .query_all(Statement::from_sql_and_values(
+        .query_all_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT parent FROM docker_manifest_child WHERE repository = $1 AND child = $2 \
              ORDER BY parent LIMIT $3",
@@ -112,7 +112,7 @@ pub async fn forget(
     repository: &str,
     parent: &str,
 ) -> Result<(), ContentError> {
-    db.execute(Statement::from_sql_and_values(
+    db.execute_raw(Statement::from_sql_and_values(
         DbBackend::Postgres,
         "DELETE FROM docker_manifest_child WHERE repository = $1 AND parent = $2 \
          AND NOT EXISTS (SELECT 1 FROM asset WHERE repository = $1 AND format = 'docker' \

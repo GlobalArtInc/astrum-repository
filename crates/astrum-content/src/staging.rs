@@ -112,7 +112,7 @@ pub async fn absent(
 
 pub async fn staged_room(db: &impl ConnectionTrait, repository: &str) -> Result<(), Refusal> {
     let row = db
-        .query_one(statement(COUNT_STAGED, vec![repository.into()]))
+        .query_one_raw(statement(COUNT_STAGED, vec![repository.into()]))
         .await?
         .ok_or_else(|| internal("the count of staged blobs was not returned"))?;
     let staged: i64 = row
@@ -154,7 +154,7 @@ pub async fn stage(
         .collect();
     holds::lapse(&txn, &stale).await?;
     let named = txn
-        .query_one(statement(
+        .query_one_raw(statement(
             ASSET_EXISTS,
             vec![repository.into(), written.digests.sha256.clone().into()],
         ))
@@ -163,7 +163,7 @@ pub async fn stage(
     let inserted = match named {
         true => 0,
         false => txn
-            .execute(statement(
+            .execute_raw(statement(
                 STAGE,
                 vec![
                     repository.into(),

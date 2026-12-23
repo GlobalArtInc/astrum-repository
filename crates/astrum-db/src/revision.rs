@@ -9,7 +9,7 @@ pub const POLICIES: &str = "policies";
 
 pub async fn bump(db: &impl ConnectionTrait, name: &str) -> Result<i64, DbErr> {
     let row = db
-        .query_one(Statement::from_sql_and_values(
+        .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "INSERT INTO revision (name, value) VALUES ($1, 1) \
              ON CONFLICT (name) DO UPDATE SET value = revision.value + 1 RETURNING value",
@@ -22,7 +22,7 @@ pub async fn bump(db: &impl ConnectionTrait, name: &str) -> Result<i64, DbErr> {
 
 pub async fn current(db: &impl ConnectionTrait, name: &str) -> Result<i64, DbErr> {
     let row = db
-        .query_one(Statement::from_sql_and_values(
+        .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT value FROM revision WHERE name = $1",
             [name.into()],
@@ -36,7 +36,7 @@ pub async fn current(db: &impl ConnectionTrait, name: &str) -> Result<i64, DbErr
 
 pub async fn all(db: &impl ConnectionTrait) -> Result<Revisions, DbErr> {
     let rows = db
-        .query_all(Statement::from_string(
+        .query_all_raw(Statement::from_string(
             DbBackend::Postgres,
             "SELECT name, value FROM revision",
         ))

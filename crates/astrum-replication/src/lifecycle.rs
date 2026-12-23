@@ -217,7 +217,7 @@ pub async fn removed(db: &impl ConnectionTrait, replication: Uuid) -> Result<Opt
 
 pub async fn backfill(db: &DatabaseConnection) -> Result<u64, DbErr> {
     let txn = db.begin().await?;
-    txn.execute(Statement::from_sql_and_values(
+    txn.execute_raw(Statement::from_sql_and_values(
         DbBackend::Postgres,
         "SELECT pg_advisory_xact_lock($1)",
         [BACKFILL_LOCK.into()],

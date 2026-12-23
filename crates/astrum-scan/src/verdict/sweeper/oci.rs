@@ -78,7 +78,7 @@ pub(super) async fn drop_orphans(
         skip = IMAGE_PREFIX.len() + 1,
     );
     let (found, removed, last_repository, last_subject) = page(
-        db.query_one(Statement::from_sql_and_values(
+        db.query_one_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             sql,
             [
@@ -107,7 +107,7 @@ async fn sweep_pages(db: &DatabaseConnection, chunk: i64, sql: &str) -> Result<u
     let mut after = (String::new(), String::new());
     loop {
         let (found, done, last_repository, last_subject) = page(
-            db.query_one(Statement::from_sql_and_values(
+            db.query_one_raw(Statement::from_sql_and_values(
                 DbBackend::Postgres,
                 sql,
                 [after.0.clone().into(), after.1.clone().into(), chunk.into()],

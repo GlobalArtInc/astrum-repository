@@ -96,7 +96,7 @@ pub async fn hold_for(
     reason: &str,
 ) -> Result<(), HoldError> {
     let inserted = db
-        .execute(Statement::from_sql_and_values(
+        .execute_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             HOLD,
             [
@@ -123,7 +123,7 @@ pub async fn extend(
     ttl: Duration,
 ) -> Result<bool, ContentError> {
     let extended = db
-        .execute(Statement::from_sql_and_values(
+        .execute_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             EXTEND,
             [store.into(), id.uuid().into(), ttl.as_secs_f64().into()],
@@ -139,7 +139,7 @@ pub async fn hold_at_least(
     ttl: Duration,
     reason: &str,
 ) -> Result<(), ContentError> {
-    db.execute(Statement::from_sql_and_values(
+    db.execute_raw(Statement::from_sql_and_values(
         DbBackend::Postgres,
         HOLD_AT_LEAST,
         [
@@ -159,7 +159,7 @@ pub async fn release(
     id: BlobId,
 ) -> Result<bool, ContentError> {
     let released = db
-        .execute(Statement::from_sql_and_values(
+        .execute_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             RELEASE,
             [store.into(), id.uuid().into()],
@@ -175,7 +175,7 @@ pub async fn consume(
     let stores: Vec<String> = blobs.iter().map(|(store, _)| store.clone()).collect();
     let ids: Vec<Uuid> = blobs.iter().map(|(_, id)| id.uuid()).collect();
     let taken = db
-        .query_all(Statement::from_sql_and_values(
+        .query_all_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             CONSUME,
             [stores.into(), ids.into()],
@@ -191,7 +191,7 @@ pub async fn lapse(
     let stores: Vec<String> = blobs.iter().map(|(store, _)| store.clone()).collect();
     let ids: Vec<Uuid> = blobs.iter().map(|(_, id)| id.uuid()).collect();
     let lapsed = db
-        .execute(Statement::from_sql_and_values(
+        .execute_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
             LAPSE,
             [stores.into(), ids.into()],
