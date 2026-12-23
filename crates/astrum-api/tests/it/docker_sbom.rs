@@ -233,7 +233,7 @@ impl Registry {
             .state
             .db()
             .conn()
-            .execute_raw(statement)
+            .execute(statement)
             .await
             .unwrap();
     }

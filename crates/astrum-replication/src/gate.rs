@@ -28,9 +28,9 @@ impl ConnectionTrait for Gated<'_> {
         self.db.get_database_backend()
     }
 
-    async fn execute_raw(&self, stmt: Statement) -> Result<ExecResult, DbErr> {
+    async fn execute(&self, stmt: Statement) -> Result<ExecResult, DbErr> {
         let _permit = self.permit().await?;
-        self.db.execute_raw(stmt).await
+        self.db.execute(stmt).await
     }
 
     async fn execute_unprepared(&self, sql: &str) -> Result<ExecResult, DbErr> {
@@ -38,13 +38,13 @@ impl ConnectionTrait for Gated<'_> {
         self.db.execute_unprepared(sql).await
     }
 
-    async fn query_one_raw(&self, stmt: Statement) -> Result<Option<QueryResult>, DbErr> {
+    async fn query_one(&self, stmt: Statement) -> Result<Option<QueryResult>, DbErr> {
         let _permit = self.permit().await?;
-        self.db.query_one_raw(stmt).await
+        self.db.query_one(stmt).await
     }
 
-    async fn query_all_raw(&self, stmt: Statement) -> Result<Vec<QueryResult>, DbErr> {
+    async fn query_all(&self, stmt: Statement) -> Result<Vec<QueryResult>, DbErr> {
         let _permit = self.permit().await?;
-        self.db.query_all_raw(stmt).await
+        self.db.query_all(stmt).await
     }
 }

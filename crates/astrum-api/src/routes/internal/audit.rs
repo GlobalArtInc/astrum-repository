@@ -4,9 +4,7 @@ use axum::extract::{Query, State};
 use axum::routing::get;
 use chrono::{DateTime, Duration, FixedOffset, NaiveDate};
 use sea_orm::sea_query::{Expr, Func};
-use sea_orm::{
-    ColumnTrait, Condition, EntityTrait, ExprTrait, QueryFilter, QueryOrder, QuerySelect,
-};
+use sea_orm::{ColumnTrait, Condition, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
 use serde::Deserialize;
 use serde_json::{Value, json};
 

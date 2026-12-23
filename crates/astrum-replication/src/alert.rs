@@ -171,7 +171,7 @@ impl Dispatcher {
             .map_err(|_| DbErr::Custom("the replication database gate is closed".to_owned()))?;
         let txn = self.content().db().begin().await?;
         let moved = txn
-            .query_one_raw(statement(
+            .query_one(statement(
                 MOVE,
                 vec![
                     row.id.into(),

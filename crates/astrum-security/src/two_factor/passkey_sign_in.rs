@@ -47,7 +47,7 @@ impl Security {
         }
         let row = self
             .db()
-            .query_one_raw(statement(
+            .query_one(statement(
                 "SELECT kind, user_id, realm, state, attempts, client_ip, expires_at \
                  FROM second_factor_ceremony \
                  WHERE handle_hash = $1 AND kind = $2 AND expires_at > now() AND attempts < $3",
@@ -84,7 +84,7 @@ impl Security {
         let challenge = passkeys::start_authentication(rp, &credentials)?;
         let session_hash = handle_hash(session);
         let txn = self.db().begin().await?;
-        txn.execute_raw(statement(
+        txn.execute(statement(
             "DELETE FROM second_factor_ceremony \
              WHERE user_id = $1 AND kind = $2 AND state ->> 'session' = $3",
             [
@@ -143,7 +143,7 @@ impl Security {
                 let facts = passkeys::facts(&authenticated.credential)?;
                 let stored =
                     serde_json::to_value(&authenticated.credential).map_err(PasskeyError::from)?;
-                txn.execute_raw(statement(
+                txn.execute(statement(
                     "UPDATE user_passkey SET passkey = $2, backup_eligible = $3, backed_up = $4, \
                          last_used_at = now() WHERE id = $1",
                     [
@@ -187,7 +187,7 @@ impl Security {
         }
         let row = self
             .db()
-            .query_one_raw(statement(
+            .query_one(statement(
                 "DELETE FROM second_factor_ceremony \
                  WHERE handle_hash = $1 AND kind = $2 AND user_id = $3 AND expires_at > now() \
                    AND ($4::text IS NULL OR state ->> 'session' = $4::text) \

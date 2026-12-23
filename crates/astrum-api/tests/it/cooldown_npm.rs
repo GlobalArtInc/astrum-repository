@@ -171,7 +171,7 @@ async fn move_asset(fixture: &Fixture, column: &str, at: DateTime<Utc>) {
         .state
         .db()
         .conn()
-        .execute_raw(Statement::from_sql_and_values(
+        .execute(Statement::from_sql_and_values(
             DbBackend::Postgres,
             sql,
             [at.fixed_offset().into(), TOOL_PACKUMENT.into()],
@@ -186,7 +186,7 @@ async fn stored_date(fixture: &Fixture, path: &str) -> Option<DateTime<FixedOffs
         .state
         .db()
         .conn()
-        .query_one_raw(Statement::from_sql_and_values(
+        .query_one(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT upstream_published_at FROM asset WHERE repository = 'npm-proxy' AND path = $1",
             [path.into()],

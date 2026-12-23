@@ -40,7 +40,7 @@ pub(super) async fn load(
     }
     let (repositories, digests) = columns(images);
     let rows = txn
-        .query_all_raw(Statement::from_sql_and_values(
+        .query_all(Statement::from_sql_and_values(
             DbBackend::Postgres,
             format!(
                 "SELECT w.repository, w.digest, i.complete, \
@@ -71,7 +71,7 @@ pub(super) async fn load(
         );
     }
     let rows = txn
-        .query_all_raw(Statement::from_sql_and_values(
+        .query_all(Statement::from_sql_and_values(
             DbBackend::Postgres,
             format!(
                 "SELECT w.repository, w.digest, a.id AS advisory_id, a.aliases, a.severity, \
@@ -107,7 +107,7 @@ pub(super) async fn load(
         }
     }
     let rows = txn
-        .query_all_raw(Statement::from_sql_and_values(
+        .query_all(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT repository, digest, namespace, name, version FROM (\
                SELECT w.repository, w.digest, c.namespace, c.name, c.version, \

@@ -132,7 +132,7 @@ pub(super) async fn rows(
         if lock { " FOR UPDATE" } else { "" }
     );
     let found = conn
-        .query_all_raw(statement(
+        .query_all(statement(
             &sql,
             [user_id.into(), rp_id.map(str::to_owned).into()],
         ))
@@ -152,7 +152,7 @@ pub(super) async fn rows(
 
 async fn passkey_count(conn: &impl ConnectionTrait, user_id: &str) -> Result<i64, StoreError> {
     let row = conn
-        .query_one_raw(statement(
+        .query_one(statement(
             "SELECT count(*) AS found FROM user_passkey WHERE user_id = $1",
             [user_id.into()],
         ))
@@ -191,7 +191,7 @@ impl Security {
         let credentials: Vec<Passkey> = held.iter().filter_map(Row::credential).collect();
         let challenge =
             passkeys::start_registration(rp, handle, user_id, request.display_name, &credentials)?;
-        txn.execute_raw(statement(
+        txn.execute(statement(
             "DELETE FROM second_factor_ceremony WHERE user_id = $1 AND kind = $2",
             [user_id.into(), CeremonyKind::PasskeyEnroll.as_str().into()],
         ))
@@ -213,7 +213,7 @@ impl Security {
         )
         .await?;
         let expires = txn
-            .query_one_raw(statement(
+            .query_one(statement(
                 "SELECT expires_at FROM second_factor_ceremony WHERE handle_hash = $1",
                 [handle_hash(&ceremony).into()],
             ))
@@ -270,7 +270,7 @@ impl Security {
         let first_factor = !has_factor(&txn, user_id).await?;
         let id = Uuid::new_v4();
         let inserted = txn
-            .query_one_raw(statement(
+            .query_one(statement(
                 "INSERT INTO user_passkey \
                      (id, user_id, name, credential_id, rp_id, passkey, backup_eligible, backed_up) \
                  VALUES ($1, $2, $3, $4, $5, $6, $7, $8) \
@@ -317,7 +317,7 @@ impl Security {
     pub async fn stranded_passkeys(&self, rp_id: Option<&str>) -> Result<Stranded, StoreError> {
         let row = self
             .db()
-            .query_one_raw(statement(
+            .query_one(statement(
                 "SELECT count(*) AS passkeys, count(DISTINCT user_id) AS users FROM user_passkey \
                  WHERE $1::text IS NULL OR rp_id <> $1::text",
                 [rp_id.map(str::to_owned).into()],
@@ -339,7 +339,7 @@ impl Security {
         let name = passkey_name(name)?;
         let renamed = self
             .db()
-            .execute_raw(statement(
+            .execute(statement(
                 "UPDATE user_passkey SET name = $3 WHERE id = $1 AND user_id = $2",
                 [id.into(), user_id.into(), name.into()],
             ))
@@ -364,7 +364,7 @@ impl Security {
         if last_factor && self.effectively_required(locked.requirement, user_id) {
             return Ok(PasskeyRemoval::LastFactorRequired);
         }
-        txn.execute_raw(statement(
+        txn.execute(statement(
             "DELETE FROM user_passkey WHERE id = $1 AND user_id = $2",
             [id.into(), user_id.into()],
         ))

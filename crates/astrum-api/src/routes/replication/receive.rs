@@ -152,7 +152,7 @@ pub(super) async fn instance_id(state: &AppState) -> Result<Uuid, ApiError> {
 
 async fn stored_instance_id(state: &AppState) -> Result<Uuid, ApiError> {
     let db = state.db().conn();
-    db.execute_raw(statement(
+    db.execute(statement(
         RECORD_INSTANCE,
         vec![INSTANCE_KEY.into(), Uuid::new_v4().to_string().into()],
     ))

@@ -338,12 +338,7 @@ async fn assets(
         limit + 1
     );
     let mut rows: Vec<(String, store::Asset)> = Vec::new();
-    for row in state
-        .db()
-        .conn()
-        .query_all_raw(sql.statement(&query))
-        .await?
-    {
+    for row in state.db().conn().query_all(sql.statement(&query)).await? {
         let place: String = row.try_get("", "tree_path")?;
         rows.push((place, asset::Model::from_query_result(&row, "")?));
     }

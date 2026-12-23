@@ -316,7 +316,7 @@ pub async fn hold_row(fixture: &Fixture, sql: &str) -> sea_orm::DatabaseTransact
     use sea_orm::{ConnectionTrait, DbBackend, Statement, TransactionTrait};
     let txn = fixture.state.db().conn().begin().await.unwrap();
     let locked = txn
-        .query_one_raw(Statement::from_string(DbBackend::Postgres, sql))
+        .query_one(Statement::from_string(DbBackend::Postgres, sql))
         .await
         .unwrap();
     assert!(locked.is_some(), "{sql} locked no row");
@@ -334,7 +334,7 @@ pub async fn wait_for_waiters(fixture: &Fixture, count: i64) {
             .state
             .db()
             .conn()
-            .query_one_raw(Statement::from_string(DbBackend::Postgres, sql))
+            .query_one(Statement::from_string(DbBackend::Postgres, sql))
             .await
             .unwrap()
             .unwrap()

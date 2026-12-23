@@ -27,7 +27,7 @@ async fn number(fixture: &Fixture, sql: &str) -> i64 {
         .state
         .db()
         .conn()
-        .query_one_raw(Statement::from_string(DbBackend::Postgres, sql))
+        .query_one(Statement::from_string(DbBackend::Postgres, sql))
         .await
         .unwrap()
         .unwrap()

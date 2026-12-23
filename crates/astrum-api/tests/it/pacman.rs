@@ -1031,7 +1031,7 @@ async fn stored_in(fixture: &Fixture, repository: &str) -> i64 {
         .state
         .db()
         .conn()
-        .query_one_raw(sea_orm::Statement::from_sql_and_values(
+        .query_one(sea_orm::Statement::from_sql_and_values(
             sea_orm::DbBackend::Postgres,
             "SELECT count(*) AS n FROM asset WHERE repository = $1",
             [repository.into()],

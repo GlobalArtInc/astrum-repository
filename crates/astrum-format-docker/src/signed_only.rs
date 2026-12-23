@@ -139,7 +139,7 @@ async fn read_row(
     key: &str,
 ) -> Result<Option<Row>, ContentError> {
     let Some(row) = db
-        .query_one_raw(Statement::from_sql_and_values(
+        .query_one(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT fingerprint, state, detail, \
              EXTRACT(EPOCH FROM (now() - checked_at))::float8 AS age \
@@ -204,7 +204,7 @@ async fn write_memo(
     revision: i64,
 ) {
     let written = db
-        .execute_raw(Statement::from_sql_and_values(
+        .execute(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "INSERT INTO oci_signature_check \
              (repository, digest, fingerprint, keys_revision, state, detail, checked_at) \
@@ -528,7 +528,7 @@ impl SignedOnly {
         let (holder, digest) = (query.holder, query.digest);
         let written = holder
             .db()
-            .execute_raw(Statement::from_sql_and_values(
+            .execute(Statement::from_sql_and_values(
                 DbBackend::Postgres,
                 "INSERT INTO oci_signature_check \
                  (repository, digest, fingerprint, keys_revision, state, signer, detail, checked_at) \

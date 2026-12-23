@@ -47,7 +47,7 @@ async fn sql_fragments_agree_with_the_evaluator() {
             values.extend(fragment.values.iter().map(|value| value.as_str().into()));
             let row = db
                 .conn()
-                .query_one_raw(Statement::from_sql_and_values(
+                .query_one(Statement::from_sql_and_values(
                     DbBackend::Postgres,
                     &sql,
                     values,

@@ -312,7 +312,7 @@ async fn change_items(
     let changed = state
         .db()
         .conn()
-        .execute_raw(statement(sql, vec![id.into(), selection.value()]))
+        .execute(statement(sql, vec![id.into(), selection.value()]))
         .await?
         .rows_affected();
     #[derive(FromQueryResult)]

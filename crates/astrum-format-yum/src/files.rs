@@ -8,8 +8,8 @@ use astrum_repo::config::WritePolicy;
 use futures_util::{StreamExt, TryStreamExt};
 use sea_orm::sea_query::Expr;
 use sea_orm::{
-    ColumnTrait, ConnectionTrait, DatabaseTransaction, EntityTrait, ExprTrait, QueryFilter,
-    QueryOrder, Statement, TransactionTrait,
+    ColumnTrait, ConnectionTrait, DatabaseTransaction, EntityTrait, QueryFilter, QueryOrder,
+    Statement, TransactionTrait,
 };
 use serde_json::Value;
 
@@ -49,7 +49,7 @@ pub async fn read_package(
     id: BlobId,
     size: u64,
 ) -> Result<Package, ContentError> {
-    let mut prefix = range(ctx, store, id, 0, Ord::min(FIRST_READ, size)).await?;
+    let mut prefix = range(ctx, store, id, 0, FIRST_READ.min(size)).await?;
     loop {
         match rpm::needed(&prefix).map_err(invalid_rpm)? {
             None => break,
@@ -77,13 +77,13 @@ pub async fn read_asset_package(ctx: &Ctx, found: &Asset) -> Result<Package, Con
         ctx,
         &found.blob_store,
         found.blob_id.into(),
-        Ord::max(found.size, 0) as u64,
+        found.size.max(0) as u64,
     )
     .await
 }
 
 pub async fn bytes(ctx: &Ctx, found: &Asset) -> Result<Vec<u8>, ContentError> {
-    if Ord::max(found.size, 0) as u64 > MAX_SMALL {
+    if found.size.max(0) as u64 > MAX_SMALL {
         return Err(ContentError::BadGateway(format!(
             "{} is too large to read",
             found.path
@@ -94,7 +94,7 @@ pub async fn bytes(ctx: &Ctx, found: &Asset) -> Result<Vec<u8>, ContentError> {
         &found.blob_store,
         found.blob_id.into(),
         0,
-        Ord::max(found.size, 0) as u64,
+        found.size.max(0) as u64,
     )
     .await
 }
@@ -193,7 +193,7 @@ pub async fn mark_stale(db: &impl ConnectionTrait, id: i64) -> Result<(), Conten
 
 pub async fn lock(ctx: &Ctx, name: &str) -> Result<DatabaseTransaction, ContentError> {
     let txn = ctx.db().begin().await?;
-    txn.execute_raw(Statement::from_sql_and_values(
+    txn.execute(Statement::from_sql_and_values(
         txn.get_database_backend(),
         "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
         [format!("yum:{}:{name}", ctx.name()).into()],

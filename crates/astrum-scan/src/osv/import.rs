@@ -282,7 +282,7 @@ async fn write(
         .map(|record| json!({"id": record.id, "modified": record.modified}))
         .collect();
     let unchanged: HashSet<String> = db
-        .query_all_raw(Statement::from_sql_and_values(
+        .query_all(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT r.id FROM jsonb_to_recordset($1::jsonb) AS r(id text, modified text) \
              JOIN advisory a ON a.id = r.id AND a.modified_at = r.modified::timestamptz",
@@ -342,10 +342,10 @@ async fn write(
         json_param(Value::Array(ids)),
     );
     let txn = db.begin().await?;
-    txn.execute_raw(Statement::from_string(DbBackend::Postgres, LOCK))
+    txn.execute(Statement::from_string(DbBackend::Postgres, LOCK))
         .await?;
     let invalidated = txn
-        .execute_raw(Statement::from_sql_and_values(
+        .execute(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "UPDATE sca_package SET matched_at = NULL WHERE id IN ( \
                SELECT p.id FROM sca_package p \
@@ -359,7 +359,7 @@ async fn write(
         ))
         .await?
         .rows_affected();
-    txn.execute_raw(Statement::from_sql_and_values(
+    txn.execute(Statement::from_sql_and_values(
         DbBackend::Postgres,
         "INSERT INTO advisory (id, aliases, summary, severity, score, vector, malicious, \
                 published_at, modified_at, withdrawn_at, document) \
@@ -377,14 +377,14 @@ async fn write(
         [rows],
     ))
     .await?;
-    txn.execute_raw(Statement::from_sql_and_values(
+    txn.execute(Statement::from_sql_and_values(
         DbBackend::Postgres,
         "DELETE FROM advisory_affected WHERE advisory_id IN \
          (SELECT i.id FROM jsonb_to_recordset($1::jsonb) AS i(id text))",
         [ids],
     ))
     .await?;
-    txn.execute_raw(Statement::from_sql_and_values(
+    txn.execute(Statement::from_sql_and_values(
         DbBackend::Postgres,
         "INSERT INTO advisory_affected (advisory_id, ecosystem, name, ranges, versions) \
          SELECT a.advisory_id, a.ecosystem, a.name, a.ranges, \
@@ -409,7 +409,7 @@ async fn remove_vanished(
     stats: &mut Stats,
 ) -> Result<(), ImportError> {
     let held = db
-        .query_all_raw(Statement::from_sql_and_values(
+        .query_all(Statement::from_sql_and_values(
             DbBackend::Postgres,
             format!("SELECT DISTINCT f.advisory_id FROM advisory_affected f WHERE {SCOPE}"),
             [ecosystem.into()],
@@ -434,10 +434,10 @@ async fn remove_vanished(
     for chunk in vanished.chunks(BATCH) {
         let ids: Vec<String> = chunk.to_vec();
         let txn = db.begin().await?;
-        txn.execute_raw(Statement::from_string(DbBackend::Postgres, LOCK))
+        txn.execute(Statement::from_string(DbBackend::Postgres, LOCK))
             .await?;
         let invalidated = txn
-            .execute_raw(Statement::from_sql_and_values(
+            .execute(Statement::from_sql_and_values(
                 DbBackend::Postgres,
                 format!(
                     "UPDATE sca_package SET matched_at = NULL WHERE id IN ( \
@@ -451,14 +451,14 @@ async fn remove_vanished(
             ))
             .await?
             .rows_affected();
-        txn.execute_raw(Statement::from_sql_and_values(
+        txn.execute(Statement::from_sql_and_values(
             DbBackend::Postgres,
             format!("DELETE FROM advisory_affected f WHERE f.advisory_id = ANY($2) AND {SCOPE}"),
             [ecosystem.into(), ids.clone().into()],
         ))
         .await?;
         let removed = txn
-            .execute_raw(Statement::from_sql_and_values(
+            .execute(Statement::from_sql_and_values(
                 DbBackend::Postgres,
                 "DELETE FROM advisory a WHERE a.id = ANY($1) AND NOT EXISTS \
                  (SELECT 1 FROM advisory_affected f WHERE f.advisory_id = a.id)",

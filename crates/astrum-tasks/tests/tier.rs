@@ -119,7 +119,7 @@ async fn execute(world: &World, sql: &str, path: &str) {
     world
         .db
         .conn()
-        .execute_raw(Statement::from_sql_and_values(
+        .execute(Statement::from_sql_and_values(
             DbBackend::Postgres,
             sql,
             [path.into()],
@@ -150,7 +150,7 @@ async fn lapse(world: &World, store: &str, id: Uuid) {
     world
         .db
         .conn()
-        .execute_raw(Statement::from_sql_and_values(
+        .execute(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "UPDATE blob_hold SET held_until = now() - interval '1 minute' \
              WHERE blob_store = $1 AND blob_id = $2",
@@ -220,7 +220,7 @@ async fn count(world: &World, sql: &str) -> i64 {
     world
         .db
         .conn()
-        .query_one_raw(Statement::from_string(DbBackend::Postgres, sql))
+        .query_one(Statement::from_string(DbBackend::Postgres, sql))
         .await
         .unwrap()
         .unwrap()
@@ -232,7 +232,7 @@ async fn state(world: &World) -> State {
     let rows = world
         .db
         .conn()
-        .query_all_raw(Statement::from_string(
+        .query_all(Statement::from_string(
             DbBackend::Postgres,
             "SELECT id, blob_store, blob_id FROM asset ORDER BY id",
         ))

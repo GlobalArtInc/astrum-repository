@@ -218,7 +218,7 @@ impl Registry {
             .state
             .db()
             .conn()
-            .query_all_raw(Statement::from_sql_and_values(
+            .query_all(Statement::from_sql_and_values(
                 DbBackend::Postgres,
                 "SELECT child FROM docker_manifest_child WHERE repository = $1 AND parent = $2 ORDER BY child",
                 vec![repository.into(), parent.into()],
@@ -235,7 +235,7 @@ impl Registry {
             .state
             .db()
             .conn()
-            .query_one_raw(Statement::from_sql_and_values(
+            .query_one(Statement::from_sql_and_values(
                 DbBackend::Postgres,
                 "SELECT count(*) AS n FROM docker_manifest_child WHERE repository = $1",
                 vec![repository.into()],
@@ -252,7 +252,7 @@ impl Registry {
             .state
             .db()
             .conn()
-            .execute_raw(Statement::from_string(DbBackend::Postgres, sql))
+            .execute(Statement::from_string(DbBackend::Postgres, sql))
             .await
             .unwrap();
     }

@@ -36,7 +36,7 @@ pub async fn mark(
     repository: &str,
     component_id: i64,
 ) -> Result<(), DbErr> {
-    db.execute_raw(Statement::from_sql_and_values(
+    db.execute(Statement::from_sql_and_values(
         DbBackend::Postgres,
         "INSERT INTO policy_dirty (repository, subject) \
          SELECT repository, $3 FROM component WHERE id = $1 AND repository = $2 \
@@ -96,7 +96,7 @@ pub async fn judge_component(
 }
 
 async fn database_time(db: &DatabaseConnection) -> Result<DateTime<Utc>, DbErr> {
-    db.query_one_raw(Statement::from_string(
+    db.query_one(Statement::from_string(
         DbBackend::Postgres,
         "SELECT clock_timestamp() AS at",
     ))
@@ -107,7 +107,7 @@ async fn database_time(db: &DatabaseConnection) -> Result<DateTime<Utc>, DbErr> 
 
 async fn scanned(db: &DatabaseConnection, component_id: i64) -> Result<bool, DbErr> {
     Ok(db
-        .query_one_raw(Statement::from_sql_and_values(
+        .query_one(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT 1 AS found FROM component_scan WHERE component_id = $1",
             [component_id.into()],
@@ -137,7 +137,7 @@ async fn poll_verdict(
     let subject = subject::component(component_id);
     loop {
         let found = db
-            .query_one_raw(Statement::from_sql_and_values(
+            .query_one(Statement::from_sql_and_values(
                 DbBackend::Postgres,
                 "SELECT 1 AS found FROM policy_verdict \
                  WHERE repository = $1 AND subject = $2 AND computed_at >= $3",

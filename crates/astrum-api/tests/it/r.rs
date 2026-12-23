@@ -814,7 +814,7 @@ async fn the_rebuild_task_writes_the_packages_files_again() {
         .state
         .db()
         .conn()
-        .query_one_raw(sea_orm::Statement::from_string(
+        .query_one(sea_orm::Statement::from_string(
             sea_orm::DbBackend::Postgres,
             "SELECT attributes::text AS a FROM asset WHERE path = '/src/contrib/PACKAGES'",
         ))

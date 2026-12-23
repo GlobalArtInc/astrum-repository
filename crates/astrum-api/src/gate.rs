@@ -16,9 +16,7 @@ use astrum_scan::inline;
 use astrum_scan::worker::ScanError;
 use async_trait::async_trait;
 use chrono::{DateTime, TimeDelta, Utc};
-use sea_orm::{
-    ConnectionTrait, DatabaseConnection, DatabaseConnectionType, DbBackend, DbErr, Statement,
-};
+use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, DbErr, Statement};
 use serde_json::{Value, json};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
 
@@ -107,8 +105,8 @@ fn permits_for(pool: Option<u32>) -> usize {
 }
 
 fn pool_size(db: &DatabaseConnection) -> Option<u32> {
-    match db.inner {
-        DatabaseConnectionType::SqlxPostgresPoolConnection(_) => Some(
+    match db {
+        DatabaseConnection::SqlxPostgresPoolConnection(_) => Some(
             db.get_postgres_connection_pool()
                 .options()
                 .get_max_connections(),
@@ -281,7 +279,7 @@ async fn read(
     subject: &str,
 ) -> Result<Option<Read>, DbErr> {
     let row = db
-        .query_one_raw(Statement::from_sql_and_values(
+        .query_one(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT r.attributes #>> '{policy,name}' AS current, r.type AS kind, v.policy, \
                     v.policy_revision, v.state, v.blocked, v.reasons \
@@ -314,7 +312,7 @@ async fn read(
 
 async fn identity(db: &DatabaseConnection, component_id: i64) -> Result<Option<Identity>, DbErr> {
     let row = db
-        .query_one_raw(Statement::from_sql_and_values(
+        .query_one(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT namespace, name, version FROM component WHERE id = $1",
             [component_id.into()],
@@ -366,11 +364,10 @@ enum Finish {
 }
 
 type Finished = watch::Receiver<Option<Finish>>;
-type Flight = watch::Sender<Option<Finish>>;
 
 #[derive(Default)]
 struct Flights {
-    open: Mutex<HashMap<i64, Flight>>,
+    open: Mutex<HashMap<i64, Finished>>,
 }
 
 enum Role {
@@ -381,23 +378,23 @@ enum Role {
 struct Lead {
     flights: Arc<Flights>,
     component_id: i64,
-    sender: Flight,
+    sender: watch::Sender<Option<Finish>>,
     finish: Option<Finish>,
     permit: Option<OwnedSemaphorePermit>,
 }
 
 impl Flights {
-    fn locked(&self) -> MutexGuard<'_, HashMap<i64, Flight>> {
+    fn locked(&self) -> MutexGuard<'_, HashMap<i64, Finished>> {
         self.open.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn join_or_lead(self: &Arc<Self>, component_id: i64) -> Role {
         let mut open = self.locked();
-        if let Some(flight) = open.get(&component_id) {
-            return Role::Follow(flight.subscribe());
+        if let Some(finished) = open.get(&component_id) {
+            return Role::Follow(finished.clone());
         }
-        let (sender, _) = watch::channel(None);
-        open.insert(component_id, sender.clone());
+        let (sender, finished) = watch::channel(None);
+        open.insert(component_id, finished);
         Role::Lead(Lead {
             flights: self.clone(),
             component_id,
@@ -409,10 +406,6 @@ impl Flights {
 
     fn len(&self) -> usize {
         self.locked().len()
-    }
-
-    fn followers(&self) -> usize {
-        self.locked().values().map(Flight::receiver_count).sum()
     }
 }
 
@@ -493,10 +486,6 @@ impl PolicyGate {
 
     pub fn flights_open(&self) -> usize {
         self.flights.len()
-    }
-
-    pub fn followers(&self) -> usize {
-        self.flights.followers()
     }
 
     async fn snapshot_for(
@@ -649,7 +638,7 @@ impl PolicyGate {
         {
             return;
         }
-        let upsert = db.execute_raw(Statement::from_sql_and_values(
+        let upsert = db.execute(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "INSERT INTO cooldown_wait (repository, component_id, published_at, available_at, blocked) \
              VALUES ($1, $2, $3, $4, $5) \
@@ -924,7 +913,7 @@ async fn enqueue_notice(
     detail: &str,
 ) -> Result<u64, DbErr> {
     let row = db
-        .query_one_raw(Statement::from_sql_and_values(
+        .query_one(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "WITH claim AS (\
                INSERT INTO policy_blocked_notice (component_id, noticed_at) \
@@ -960,7 +949,7 @@ async fn license_refusal(
         return Ok(None);
     }
     let row = db
-        .query_one_raw(Statement::from_sql_and_values(
+        .query_one(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT c.format, c.namespace, c.name, c.version, clock_timestamp() AS now, \
                     l.state, l.expression, l.ids \
@@ -1275,29 +1264,6 @@ mod tests {
         assert!(task.await.unwrap_err().is_panic());
         assert_eq!(flights.len(), 0);
         assert_eq!(finished(follower).await, Some(Finish::Failed));
-    }
-
-    #[test]
-    fn only_the_callers_still_waiting_on_an_open_flight_count_as_followers() {
-        let flights: Arc<Flights> = Arc::default();
-        let Role::Lead(seven) = flights.join_or_lead(7) else {
-            panic!("the first caller leads");
-        };
-        assert_eq!(flights.followers(), 0);
-        let first = flights.join_or_lead(7);
-        let gone = flights.join_or_lead(7);
-        let Role::Lead(eight) = flights.join_or_lead(8) else {
-            panic!("another component has a flight of its own");
-        };
-        let other = flights.join_or_lead(8);
-        assert_eq!(flights.followers(), 3);
-        drop(gone);
-        assert_eq!(flights.followers(), 2);
-        drop(seven);
-        assert_eq!(flights.followers(), 1);
-        drop(eight);
-        assert_eq!(flights.followers(), 0);
-        assert!(matches!((first, other), (Role::Follow(_), Role::Follow(_))));
     }
 
     fn exception(rule: Rule, policy: Option<&str>, expires_at: Option<DateTime<Utc>>) -> Exception {

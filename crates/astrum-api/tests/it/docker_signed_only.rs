@@ -490,7 +490,7 @@ impl Registry {
             .state
             .db()
             .conn()
-            .query_one_raw(Statement::from_sql_and_values(
+            .query_one(Statement::from_sql_and_values(
                 DbBackend::Postgres,
                 "SELECT state, signer FROM oci_signature_check WHERE repository = $1 AND digest = $2",
                 vec![repository.into(), digest.into()],
@@ -508,7 +508,7 @@ impl Registry {
             .state
             .db()
             .conn()
-            .execute_raw(Statement::from_string(DbBackend::Postgres, sql))
+            .execute(Statement::from_string(DbBackend::Postgres, sql))
             .await
             .unwrap();
     }
@@ -1161,7 +1161,7 @@ async fn a_platform_image_is_signed_through_its_signed_index_only_while_the_inde
         .state
         .db()
         .conn()
-        .query_one_raw(Statement::from_string(
+        .query_one(Statement::from_string(
             DbBackend::Postgres,
             "SELECT count(*) AS n FROM docker_manifest_child WHERE repository = 'hosted'",
         ))

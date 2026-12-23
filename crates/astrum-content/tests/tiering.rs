@@ -79,7 +79,7 @@ async fn usage(world: &World) -> (i64, i64, String) {
     let found = world
         .db
         .conn()
-        .query_one_raw(sea_orm::Statement::from_string(
+        .query_one(sea_orm::Statement::from_string(
             sea_orm::DbBackend::Postgres,
             "SELECT assets::bigint AS assets, bytes::bigint AS bytes, updated_at::text AS updated \
              FROM repository_usage WHERE repository = 'dev'",

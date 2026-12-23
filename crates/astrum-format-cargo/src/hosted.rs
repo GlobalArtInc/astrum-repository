@@ -3,7 +3,7 @@ use astrum_content::{Asset, Component, ContentError, Ctx, View};
 use astrum_db::entity::{asset, component};
 use astrum_repo::config::WritePolicy;
 use sea_orm::sea_query::{Expr, Func};
-use sea_orm::{ColumnTrait, EntityTrait, ExprTrait, QueryFilter, QueryOrder, QuerySelect};
+use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
 use serde_json::{Value, json};
 
 use crate::index::{self, Metadata, Publish};

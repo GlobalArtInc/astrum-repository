@@ -18,7 +18,7 @@ use async_trait::async_trait;
 use axum::body::Body;
 use axum::http::{Method, StatusCode, header};
 use axum::response::Response;
-use sea_orm::{DatabaseConnection, DatabaseConnectionType};
+use sea_orm::DatabaseConnection;
 use serde_json::{Value, json};
 use tokio::sync::Semaphore;
 
@@ -51,8 +51,8 @@ impl Jsr {
 }
 
 fn pool_size(db: &DatabaseConnection) -> Option<u32> {
-    match db.inner {
-        DatabaseConnectionType::SqlxPostgresPoolConnection(_) => Some(
+    match db {
+        DatabaseConnection::SqlxPostgresPoolConnection(_) => Some(
             db.get_postgres_connection_pool()
                 .options()
                 .get_max_connections(),

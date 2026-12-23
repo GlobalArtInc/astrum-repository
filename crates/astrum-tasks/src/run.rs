@@ -204,7 +204,7 @@ impl Run {
         }
         let written = self
             .db()
-            .execute_raw(Statement::from_sql_and_values(
+            .execute(Statement::from_sql_and_values(
                 DbBackend::Postgres,
                 "INSERT INTO task_log (run_id, line, at, level, message) \
                  SELECT $1, line, at::timestamptz, level, message \

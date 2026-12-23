@@ -218,7 +218,7 @@ impl Registry {
             .state
             .db()
             .conn()
-            .query_one_raw(Statement::from_string(DbBackend::Postgres, sql))
+            .query_one(Statement::from_string(DbBackend::Postgres, sql))
             .await
             .unwrap()
             .unwrap()
@@ -522,7 +522,7 @@ async fn garbage_collection_keeps_the_image_of_an_immutable_tag() {
         .state
         .db()
         .conn()
-        .execute_raw(Statement::from_string(
+        .execute(Statement::from_string(
             DbBackend::Postgres,
             "UPDATE asset SET blob_updated_at = now() - interval '2 days' WHERE repository = 'rel'",
         ))
@@ -685,7 +685,7 @@ async fn a_stored_rule_that_does_not_compile_freezes_the_existing_tags_only() {
         .state
         .db()
         .conn()
-        .execute_raw(Statement::from_string(
+        .execute(Statement::from_string(
             DbBackend::Postgres,
             r#"UPDATE repository SET attributes = jsonb_set(attributes, '{storage,immutableTags,patterns}', '["["]') WHERE name IN ('rel', 'gone')"#,
         ))

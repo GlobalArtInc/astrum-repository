@@ -206,7 +206,7 @@ pub async fn local(ctx: &Ctx, image: &str, digest: &Digest) -> Result<Local, Con
 async fn subject_of(ctx: &Ctx, image: &str, digest: Digest) -> Result<Subject, ContentError> {
     let rows = ctx
         .db()
-        .query_all_raw(Statement::from_sql_and_values(
+        .query_all(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT attributes #>> '{docker,digest}' AS digest, path FROM asset \
              WHERE repository = $1 AND format = 'docker' AND kind = 'manifest' \
