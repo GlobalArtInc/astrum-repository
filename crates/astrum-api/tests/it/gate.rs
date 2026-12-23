@@ -336,6 +336,28 @@ async fn settled(gate: &PolicyGate, permits: usize) {
     );
 }
 
+async fn followed_by(gate: &PolicyGate, followers: usize) {
+    for _ in 0..200 {
+        if gate.followers() == followers {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!(
+        "{} of {followers} downloads wait for the scan",
+        gate.followers()
+    );
+}
+
+async fn warm(fixture: &Fixture) {
+    let pool = fixture.state.db().conn().get_postgres_connection_pool();
+    let size = pool.options().get_max_connections();
+    let open = futures_util::future::try_join_all((0..size).map(|_| pool.acquire()))
+        .await
+        .unwrap();
+    drop(open);
+}
+
 struct Held {
     transaction: sea_orm::DatabaseTransaction,
     _database: astrum_db::Database,
@@ -1606,6 +1628,7 @@ async fn cold_downloads_behind_a_held_lock_follow_the_setting_within_the_budget_
     }
     let free = npm_path(&fixture, "npm-free", "free").await;
     let gate = install_gate(&fixture, 300);
+    warm(&fixture).await;
     let held = hold(&fixture, &package_lock()).await;
 
     let downloads = futures_util::future::join_all(paths.iter().map(|(repository, path)| {
@@ -1889,10 +1912,16 @@ async fn many_downloads_of_one_cold_blocked_component_share_one_scan_and_all_get
     repository(&fixture, "npm", "hosted", "npm-hosted", Some("strict")).await;
     let package = npm(&fixture, "npm-hosted").await;
     execute(&fixture, COUNT_SCANS).await;
-    let gate = install_gate(&fixture, 2000);
+    let gate = install_gate(&fixture, 10_000);
+    warm(&fixture).await;
+    let held = hold(&fixture, &package_lock()).await;
 
-    let replies =
-        futures_util::future::join_all((0..20).map(|_| get(&fixture, &package.path))).await;
+    let downloads = futures_util::future::join_all((0..20).map(|_| get(&fixture, &package.path)));
+    let release = async {
+        followed_by(&gate, 19).await;
+        held.release().await;
+    };
+    let (replies, ()) = tokio::join!(downloads, release);
 
     for reply in &replies {
         refused(reply);

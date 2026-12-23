@@ -6,11 +6,13 @@ use std::time::Duration;
 use astrum_blob::content_of;
 use astrum_content::store::{ComponentKey, PutAsset};
 use astrum_content::{ids, store};
-use astrum_db::entity::audit_event;
+use astrum_db::entity::{asset, audit_event};
 use astrum_security::ssrf::{SSRF_KEY, SsrfProtection};
 use axum::body::Body;
 use axum::http::{Method, StatusCode};
-use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, TransactionTrait};
+use sea_orm::{
+    ColumnTrait, ConnectionTrait, EntityTrait, PaginatorTrait, QueryFilter, TransactionTrait,
+};
 use serde_json::{Value, json};
 use support::{Auth, Fixture, Reply};
 
@@ -1141,17 +1143,15 @@ async fn a_dropped_request_does_not_cut_the_transfer() {
     lock.rollback().await.unwrap();
     let mut seen = 0;
     for _ in 0..100 {
-        let count = [
-            "/org/example/lib/1.0/lib-1.0.jar",
-            "/org/example/lib/1.0/lib-1.0.pom",
-        ]
-        .into_iter()
-        .map(|path| store::find(fixture.state.db().conn(), "target", path))
-        .collect::<Vec<_>>();
-        let mut found = 0;
-        for lookup in count {
-            found += usize::from(lookup.await.unwrap().is_some());
-        }
+        let found = asset::Entity::find()
+            .filter(asset::Column::Repository.eq("target"))
+            .filter(asset::Column::Path.is_in([
+                "/org/example/lib/1.0/lib-1.0.jar",
+                "/org/example/lib/1.0/lib-1.0.pom",
+            ]))
+            .count(fixture.state.db().conn())
+            .await
+            .unwrap();
         assert_ne!(found, 1, "a half-written component");
         seen = found;
         if seen == 2 {

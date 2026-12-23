@@ -366,10 +366,11 @@ enum Finish {
 }
 
 type Finished = watch::Receiver<Option<Finish>>;
+type Flight = watch::Sender<Option<Finish>>;
 
 #[derive(Default)]
 struct Flights {
-    open: Mutex<HashMap<i64, Finished>>,
+    open: Mutex<HashMap<i64, Flight>>,
 }
 
 enum Role {
@@ -380,23 +381,23 @@ enum Role {
 struct Lead {
     flights: Arc<Flights>,
     component_id: i64,
-    sender: watch::Sender<Option<Finish>>,
+    sender: Flight,
     finish: Option<Finish>,
     permit: Option<OwnedSemaphorePermit>,
 }
 
 impl Flights {
-    fn locked(&self) -> MutexGuard<'_, HashMap<i64, Finished>> {
+    fn locked(&self) -> MutexGuard<'_, HashMap<i64, Flight>> {
         self.open.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn join_or_lead(self: &Arc<Self>, component_id: i64) -> Role {
         let mut open = self.locked();
-        if let Some(finished) = open.get(&component_id) {
-            return Role::Follow(finished.clone());
+        if let Some(flight) = open.get(&component_id) {
+            return Role::Follow(flight.subscribe());
         }
-        let (sender, finished) = watch::channel(None);
-        open.insert(component_id, finished);
+        let (sender, _) = watch::channel(None);
+        open.insert(component_id, sender.clone());
         Role::Lead(Lead {
             flights: self.clone(),
             component_id,
@@ -408,6 +409,10 @@ impl Flights {
 
     fn len(&self) -> usize {
         self.locked().len()
+    }
+
+    fn followers(&self) -> usize {
+        self.locked().values().map(Flight::receiver_count).sum()
     }
 }
 
@@ -488,6 +493,10 @@ impl PolicyGate {
 
     pub fn flights_open(&self) -> usize {
         self.flights.len()
+    }
+
+    pub fn followers(&self) -> usize {
+        self.flights.followers()
     }
 
     async fn snapshot_for(
@@ -1266,6 +1275,29 @@ mod tests {
         assert!(task.await.unwrap_err().is_panic());
         assert_eq!(flights.len(), 0);
         assert_eq!(finished(follower).await, Some(Finish::Failed));
+    }
+
+    #[test]
+    fn only_the_callers_still_waiting_on_an_open_flight_count_as_followers() {
+        let flights: Arc<Flights> = Arc::default();
+        let Role::Lead(seven) = flights.join_or_lead(7) else {
+            panic!("the first caller leads");
+        };
+        assert_eq!(flights.followers(), 0);
+        let first = flights.join_or_lead(7);
+        let gone = flights.join_or_lead(7);
+        let Role::Lead(eight) = flights.join_or_lead(8) else {
+            panic!("another component has a flight of its own");
+        };
+        let other = flights.join_or_lead(8);
+        assert_eq!(flights.followers(), 3);
+        drop(gone);
+        assert_eq!(flights.followers(), 2);
+        drop(seven);
+        assert_eq!(flights.followers(), 1);
+        drop(eight);
+        assert_eq!(flights.followers(), 0);
+        assert!(matches!((first, other), (Role::Follow(_), Role::Follow(_))));
     }
 
     fn exception(rule: Rule, policy: Option<&str>, expires_at: Option<DateTime<Utc>>) -> Exception {
