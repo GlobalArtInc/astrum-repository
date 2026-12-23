@@ -411,7 +411,7 @@ pub async fn queue(
     event: &str,
     text: String,
 ) -> Result<(), DbErr> {
-    db.execute_raw(Statement::from_sql_and_values(
+    db.execute(Statement::from_sql_and_values(
         DbBackend::Postgres,
         "INSERT INTO notification_delivery (channel_id, delivery_id, event, text, written_at) \
          VALUES ($1, $2, $3, $4, now())",

@@ -9,7 +9,7 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use chrono::{DateTime, Utc};
 use sea_orm::sea_query::Expr;
-use sea_orm::{ColumnTrait, EntityTrait, ExprTrait, QueryFilter, QueryOrder};
+use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
 
 use crate::gem::{self, GemError};
 use crate::index::{self, InfoEntry, VersionsLine};
@@ -56,7 +56,7 @@ pub async fn entries(ctx: &Ctx, name: Option<&str>) -> Result<Entries, ContentEr
         if name.is_some_and(|name| spec.name != name) {
             continue;
         }
-        updated = Ord::max(updated, Some(found.blob_updated_at.with_timezone(&Utc)));
+        updated = updated.max(Some(found.blob_updated_at.with_timezone(&Utc)));
         by_name
             .entry(spec.name.clone())
             .or_default()

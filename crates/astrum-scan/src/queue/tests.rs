@@ -6,7 +6,7 @@ use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, Transac
 use super::{QueueError, Retry, Selection, enqueue_repository_with};
 
 async fn scalar(db: &DatabaseConnection, sql: &str) -> i64 {
-    db.query_one_raw(Statement::from_string(DbBackend::Postgres, sql.to_owned()))
+    db.query_one(Statement::from_string(DbBackend::Postgres, sql.to_owned()))
         .await
         .unwrap()
         .unwrap()

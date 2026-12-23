@@ -129,7 +129,7 @@ pub async fn suspend(
     error: &str,
 ) -> Result<bool, DbErr> {
     let suspended = db
-        .execute_raw(statement(
+        .execute(statement(
             SUSPEND,
             vec![
                 remote.id.into(),
@@ -143,7 +143,7 @@ pub async fn suspend(
 }
 
 pub async fn remote_ok(db: &impl ConnectionTrait, remote: Uuid) -> Result<(), DbErr> {
-    db.execute_raw(statement(REMOTE_OK, vec![remote.into()]))
+    db.execute(statement(REMOTE_OK, vec![remote.into()]))
         .await?;
     Ok(())
 }
@@ -158,7 +158,7 @@ pub async fn replication(
 }
 
 pub async fn succeeded(db: &impl ConnectionTrait, replication: Uuid) -> Result<(), DbErr> {
-    db.execute_raw(statement(SUCCEEDED, vec![replication.into()]))
+    db.execute(statement(SUCCEEDED, vec![replication.into()]))
         .await?;
     Ok(())
 }
@@ -168,7 +168,7 @@ pub async fn failed(
     replication: Uuid,
     error: &str,
 ) -> Result<(), DbErr> {
-    db.execute_raw(statement(
+    db.execute(statement(
         FAILED,
         vec![replication.into(), error.to_owned().into()],
     ))
@@ -182,7 +182,7 @@ pub async fn learned(
     instance: Uuid,
     version: &str,
 ) -> Result<(), DbErr> {
-    db.execute_raw(statement(
+    db.execute(statement(
         LEARNED,
         vec![
             remote.id.into(),
@@ -219,17 +219,17 @@ pub async fn record_sent(
     let mut values = key(item);
     values.push(fingerprint.to_owned().into());
     values.push(origin.to_owned().into());
-    db.execute_raw(statement(RECORD_SENT, values)).await?;
+    db.execute(statement(RECORD_SENT, values)).await?;
     Ok(())
 }
 
 pub async fn forget_sent(db: &impl ConnectionTrait, item: &Item) -> Result<(), DbErr> {
-    db.execute_raw(statement(FORGET_SENT, key(item))).await?;
+    db.execute(statement(FORGET_SENT, key(item))).await?;
     Ok(())
 }
 
 pub async fn own_instance(db: &impl ConnectionTrait) -> Result<Uuid, DbErr> {
-    db.execute_raw(statement(
+    db.execute(statement(
         RECORD_INSTANCE,
         vec![INSTANCE_KEY.into(), Uuid::new_v4().to_string().into()],
     ))

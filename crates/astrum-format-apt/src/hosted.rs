@@ -10,8 +10,7 @@ use chrono::Utc;
 use futures_util::TryStreamExt;
 use sea_orm::sea_query::Expr;
 use sea_orm::{
-    ColumnTrait, ConnectionTrait, EntityTrait, ExprTrait, QueryFilter, QueryOrder, Statement,
-    TransactionTrait,
+    ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, QueryOrder, Statement, TransactionTrait,
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -30,7 +29,7 @@ fn release_path(distribution: &str) -> String {
 
 async fn prefix(ctx: &Ctx, written: &Written) -> Result<Vec<u8>, ContentError> {
     let store = ctx.content.blob_stores().get(&written.store).await?;
-    let length = Ord::min(written.size, MAX_CONTROL_PREFIX);
+    let length = written.size.min(MAX_CONTROL_PREFIX);
     let Some(content) = store.read_range(written.id, 0, length).await? else {
         return Err(ContentError::internal(std::io::Error::other(
             "a blob that was just written is missing",
@@ -201,7 +200,7 @@ pub async fn rebuild(ctx: &Ctx, keys: &Keys, force: bool) -> Result<(), ContentE
     let distribution = distribution(ctx);
     let key = keys.get(ctx)?;
     let txn = ctx.db().begin().await?;
-    txn.execute_raw(Statement::from_sql_and_values(
+    txn.execute(Statement::from_sql_and_values(
         txn.get_database_backend(),
         "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
         [format!("apt:{}", ctx.name()).into()],

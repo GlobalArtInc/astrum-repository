@@ -194,7 +194,7 @@ async fn number(fixture: &Fixture, sql: &str) -> i64 {
         .state
         .db()
         .conn()
-        .query_one_raw(Statement::from_string(DbBackend::Postgres, sql.to_owned()))
+        .query_one(Statement::from_string(DbBackend::Postgres, sql.to_owned()))
         .await
         .unwrap()
         .unwrap()
@@ -207,7 +207,7 @@ async fn published(fixture: &Fixture, repository: &str, path: &str, at: Option<D
         .state
         .db()
         .conn()
-        .execute_raw(Statement::from_sql_and_values(
+        .execute(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "UPDATE asset SET upstream_published_at = $1 WHERE repository = $2 AND path = $3",
             [
@@ -236,7 +236,7 @@ async fn waits(fixture: &Fixture) -> Vec<(String, bool, i32)> {
         .state
         .db()
         .conn()
-        .query_all_raw(Statement::from_string(
+        .query_all(Statement::from_string(
             DbBackend::Postgres,
             "SELECT repository, blocked, refusals FROM cooldown_wait ORDER BY repository"
                 .to_owned(),

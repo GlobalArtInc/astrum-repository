@@ -1339,7 +1339,7 @@ async fn abandoned_uploads_and_expired_tokens_are_swept() {
         StatusCode::NO_CONTENT
     );
     let tokens = db
-        .query_one_raw(sea_orm::Statement::from_string(
+        .query_one(sea_orm::Statement::from_string(
             sea_orm::DbBackend::Postgres,
             "SELECT count(*) AS n FROM format_token WHERE realm = 'DockerToken'",
         ))
@@ -1712,7 +1712,7 @@ async fn rows(registry: &Registry, sql: &str) -> i64 {
         .state
         .db()
         .conn()
-        .query_one_raw(Statement::from_string(DbBackend::Postgres, sql))
+        .query_one(Statement::from_string(DbBackend::Postgres, sql))
         .await
         .unwrap()
         .unwrap()
@@ -1751,7 +1751,7 @@ async fn collect_garbage(registry: &Registry, repository: &str) -> String {
         .state
         .db()
         .conn()
-        .execute_raw(Statement::from_string(
+        .execute(Statement::from_string(
             DbBackend::Postgres,
             format!("UPDATE asset SET blob_updated_at = now() - interval '2 days' WHERE repository = '{repository}'"),
         ))
@@ -2480,7 +2480,7 @@ async fn a_failure_on_the_second_tag_leaves_nothing_behind() {
         "CREATE FUNCTION fail_second_tag() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.path LIKE '%/manifests/second' THEN RAISE EXCEPTION 'injected failure'; END IF; RETURN NEW; END $$",
         "CREATE TRIGGER fail_second_tag BEFORE INSERT ON asset FOR EACH ROW EXECUTE FUNCTION fail_second_tag()",
     ] {
-        conn.execute_raw(Statement::from_string(DbBackend::Postgres, sql))
+        conn.execute(Statement::from_string(DbBackend::Postgres, sql))
             .await
             .unwrap();
     }
@@ -2502,7 +2502,7 @@ async fn a_failure_on_the_second_tag_leaves_nothing_behind() {
         assert_eq!(rows(&registry, sql).await, 0, "{sql}");
     }
     assert_eq!(files_under(&blobs), before);
-    conn.execute_raw(Statement::from_string(
+    conn.execute(Statement::from_string(
         DbBackend::Postgres,
         "DROP TRIGGER fail_second_tag ON asset",
     ))
@@ -2838,7 +2838,7 @@ async fn a_flood_of_referrers_is_refused_before_they_are_read() {
             .state
             .db()
             .conn()
-            .execute_raw(Statement::from_string(
+            .execute(Statement::from_string(
                 DbBackend::Postgres,
                 format!(
                     "INSERT INTO asset (repository, format, path, kind, component_id, blob_store, blob_id, size, content_type, sha1, sha256, sha512, md5, attributes) \
@@ -2894,7 +2894,7 @@ async fn referrers_with_unreadable_digests_still_count_toward_the_limit() {
         .state
         .db()
         .conn()
-        .execute_raw(Statement::from_string(
+        .execute(Statement::from_string(
             DbBackend::Postgres,
             format!(
                 "INSERT INTO asset (repository, format, path, kind, component_id, blob_store, blob_id, size, content_type, sha1, sha256, sha512, md5, attributes) \
@@ -3013,7 +3013,7 @@ async fn a_stale_tag_index_loses_its_missing_children_but_the_main_index_may_not
         .state
         .db()
         .conn()
-        .execute_raw(Statement::from_string(
+        .execute(Statement::from_string(
             DbBackend::Postgres,
             format!(
                 "DELETE FROM asset WHERE repository = 'dev' AND path = '/v2/app/manifests/{gone}'"
@@ -3085,7 +3085,7 @@ async fn a_strict_path_to_a_child_a_tag_index_skipped_is_still_refused() {
         .state
         .db()
         .conn()
-        .execute_raw(Statement::from_string(
+        .execute(Statement::from_string(
             DbBackend::Postgres,
             format!(
                 "DELETE FROM asset WHERE repository = 'dev' AND path = '/v2/app/manifests/{gone}'"
@@ -3462,7 +3462,7 @@ async fn rest_reports_the_children_a_tag_index_named_but_the_source_lacks() {
         .state
         .db()
         .conn()
-        .execute_raw(Statement::from_string(
+        .execute(Statement::from_string(
             DbBackend::Postgres,
             format!(
                 "DELETE FROM asset WHERE repository = 'dev' AND path = '/v2/app/manifests/{gone}'"

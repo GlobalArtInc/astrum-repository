@@ -4,7 +4,7 @@ use astrum_content::store::{self, ComponentKey};
 use astrum_content::{ContentError, Ctx};
 use astrum_db::entity::{asset, component};
 use sea_orm::sea_query::Expr;
-use sea_orm::{ColumnTrait, EntityTrait, ExprTrait, QueryFilter, QuerySelect};
+use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
 use serde_json::{Value, json};
 
 use crate::ID;

@@ -192,7 +192,7 @@ async fn placed_at(
     let query = format!(
         "SELECT ({expression}) AS tree_path FROM asset a LEFT JOIN component c ON c.id = a.component_id WHERE a.id = {id}"
     );
-    let row = db.query_one_raw(sql.statement(&query)).await?;
+    let row = db.query_one(sql.statement(&query)).await?;
     Ok(match row {
         Some(row) => row.try_get::<Option<String>>("", "tree_path")?,
         None => None,

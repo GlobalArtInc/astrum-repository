@@ -13,6 +13,9 @@ updates:
     ignore:
       - dependency-name: reqwest
         versions: ["0.13.5"]
+      - { dependency-name: sea-orm, versions: [">=2"] }
+      - { dependency-name: sqlx, versions: [">=0.9"] }
+      - { dependency-name: sqlmig, versions: [">=0.3"] }
     groups:
       rust-minor-patch:
         patterns: ["*"]

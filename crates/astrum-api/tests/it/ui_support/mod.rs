@@ -234,7 +234,7 @@ pub async fn waiting(
         .state
         .db()
         .conn()
-        .execute_raw(Statement::from_sql_and_values(
+        .execute(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "WITH added AS (INSERT INTO component (repository, format, namespace, name, version) \
                SELECT $1, 'raw', '', name, '1.0' FROM unnest($2::text[]) AS name RETURNING id) \

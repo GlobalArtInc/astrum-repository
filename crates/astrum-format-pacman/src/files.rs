@@ -6,8 +6,8 @@ use astrum_repo::config::WritePolicy;
 use futures_util::TryStreamExt;
 use sea_orm::sea_query::Expr;
 use sea_orm::{
-    ColumnTrait, ConnectionTrait, DatabaseTransaction, EntityTrait, ExprTrait, QueryFilter,
-    QueryOrder, Statement, TransactionTrait,
+    ColumnTrait, ConnectionTrait, DatabaseTransaction, EntityTrait, QueryFilter, QueryOrder,
+    Statement, TransactionTrait,
 };
 use serde_json::Value;
 
@@ -79,9 +79,9 @@ pub async fn read_asset_package(ctx: &Ctx, found: &Asset) -> Result<Contents, Co
 }
 
 pub async fn read_head(ctx: &Ctx, found: &Asset) -> Result<Contents, ContentError> {
-    let size = Ord::max(found.size, 0) as u64;
+    let size = found.size.max(0) as u64;
     let id: BlobId = found.blob_id.into();
-    let mut wanted = Ord::min(FIRST_READ, size);
+    let mut wanted = FIRST_READ.min(size);
     let mut prefix = range(ctx, &found.blob_store, id, 0, wanted).await?;
     loop {
         let data = std::mem::take(&mut prefix);
@@ -94,8 +94,8 @@ pub async fn read_head(ctx: &Ctx, found: &Asset) -> Result<Contents, ContentErro
         prefix = data;
         match parsed {
             Ok(contents) => return Ok(contents),
-            Err(_) if wanted < Ord::min(size, MAX_HEAD) => {
-                let next = Ord::min(Ord::min(wanted * 4, size), MAX_HEAD);
+            Err(_) if wanted < size.min(MAX_HEAD) => {
+                let next = (wanted * 4).min(size).min(MAX_HEAD);
                 let more = range(ctx, &found.blob_store, id, wanted, next - wanted).await?;
                 if more.is_empty() {
                     return Err(invalid_package("the file ends early"));
@@ -109,7 +109,7 @@ pub async fn read_head(ctx: &Ctx, found: &Asset) -> Result<Contents, ContentErro
 }
 
 pub async fn bytes(ctx: &Ctx, found: &Asset, limit: u64) -> Result<Vec<u8>, ContentError> {
-    if Ord::max(found.size, 0) as u64 > limit {
+    if found.size.max(0) as u64 > limit {
         return Err(ContentError::BadGateway(format!(
             "{} is too large to read",
             found.path
@@ -120,7 +120,7 @@ pub async fn bytes(ctx: &Ctx, found: &Asset, limit: u64) -> Result<Vec<u8>, Cont
         &found.blob_store,
         found.blob_id.into(),
         0,
-        Ord::max(found.size, 0) as u64,
+        found.size.max(0) as u64,
     )
     .await
 }
@@ -191,7 +191,7 @@ pub async fn in_directory(
 
 pub async fn lock(ctx: &Ctx, directory: &str) -> Result<DatabaseTransaction, ContentError> {
     let txn = ctx.db().begin().await?;
-    txn.execute_raw(Statement::from_sql_and_values(
+    txn.execute(Statement::from_sql_and_values(
         txn.get_database_backend(),
         "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
         [format!("pacman:{}:{directory}", ctx.name()).into()],

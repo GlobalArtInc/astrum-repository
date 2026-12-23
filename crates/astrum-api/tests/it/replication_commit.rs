@@ -169,7 +169,7 @@ async fn count(fixture: &Fixture, sql: &str) -> i64 {
         .state
         .db()
         .conn()
-        .query_one_raw(Statement::from_string(DbBackend::Postgres, sql))
+        .query_one(Statement::from_string(DbBackend::Postgres, sql))
         .await
         .unwrap()
         .unwrap();
@@ -778,7 +778,7 @@ async fn a_blob_is_refused_before_its_body_is_read_when_it_could_never_be_used()
         .state
         .db()
         .conn()
-        .execute_raw(Statement::from_string(DbBackend::Postgres, fill))
+        .execute(Statement::from_string(DbBackend::Postgres, fill))
         .await
         .unwrap();
     let full = put_digest(&fixture, "files", b"one more", &[]).await;

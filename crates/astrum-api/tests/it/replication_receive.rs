@@ -114,7 +114,7 @@ async fn upload_asset(fixture: &Fixture, repo: &str, bytes: &'static [u8]) {
 
 async fn execute(fixture: &Fixture, sql: &str) {
     let db = fixture.state.db().conn();
-    db.execute_raw(Statement::from_string(DbBackend::Postgres, sql))
+    db.execute(Statement::from_string(DbBackend::Postgres, sql))
         .await
         .unwrap();
 }
@@ -122,7 +122,7 @@ async fn execute(fixture: &Fixture, sql: &str) {
 async fn count(fixture: &Fixture, sql: &str) -> i64 {
     let db = fixture.state.db().conn();
     let row = db
-        .query_one_raw(Statement::from_string(DbBackend::Postgres, sql))
+        .query_one(Statement::from_string(DbBackend::Postgres, sql))
         .await
         .unwrap()
         .unwrap();
@@ -132,7 +132,7 @@ async fn count(fixture: &Fixture, sql: &str) -> i64 {
 async fn blob_id(fixture: &Fixture, sql: &str) -> BlobId {
     let db = fixture.state.db().conn();
     let row = db
-        .query_one_raw(Statement::from_string(DbBackend::Postgres, sql))
+        .query_one(Statement::from_string(DbBackend::Postgres, sql))
         .await
         .unwrap()
         .unwrap();

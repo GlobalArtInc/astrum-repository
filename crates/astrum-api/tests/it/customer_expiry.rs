@@ -106,7 +106,7 @@ async fn execute(fixture: &Fixture, sql: &str) {
         .state
         .db()
         .conn()
-        .execute_raw(Statement::from_string(DbBackend::Postgres, sql))
+        .execute(Statement::from_string(DbBackend::Postgres, sql))
         .await
         .unwrap();
 }
@@ -126,7 +126,7 @@ async fn expiry_notice(fixture: &Fixture, id: Uuid) -> Option<i16> {
         .state
         .db()
         .conn()
-        .query_one_raw(Statement::from_sql_and_values(
+        .query_one(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT expiry_notice FROM access_token WHERE id = $1",
             [id.into()],
@@ -143,7 +143,7 @@ async fn deliveries(fixture: &Fixture) -> Vec<(String, String)> {
         .state
         .db()
         .conn()
-        .query_all_raw(Statement::from_string(
+        .query_all(Statement::from_string(
             DbBackend::Postgres,
             "SELECT event, text FROM notification_delivery ORDER BY written_at, event",
         ))

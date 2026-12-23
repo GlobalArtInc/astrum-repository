@@ -32,7 +32,7 @@ pub async fn load(
     digest: &str,
 ) -> Result<Option<LayerFacts>, ContentError> {
     let row = db
-        .query_one_raw(Statement::from_sql_and_values(
+        .query_one(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT facts::text AS facts FROM oci_layer_facts WHERE digest = $1 AND extractor = $2",
             [digest.into(), EXTRACTOR.into()],
@@ -66,7 +66,7 @@ pub async fn store(
         return Ok(false);
     }
     let text = String::from_utf8(capped.bytes).map_err(ContentError::internal)?;
-    db.execute_raw(Statement::from_sql_and_values(
+    db.execute(Statement::from_sql_and_values(
         DbBackend::Postgres,
         "INSERT INTO oci_layer_facts (digest, extractor, facts) \
          VALUES ($1, $2, CAST($3 AS text)::jsonb) \

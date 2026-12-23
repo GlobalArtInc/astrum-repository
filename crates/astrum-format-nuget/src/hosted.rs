@@ -13,7 +13,7 @@ use axum::response::Response;
 use chrono::{DateTime, FixedOffset};
 use futures_util::TryStreamExt;
 use sea_orm::sea_query::{Expr, Func};
-use sea_orm::{ColumnTrait, EntityTrait, ExprTrait, QueryFilter, QueryOrder};
+use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
 use serde_json::{Value, json};
 
 use crate::archive::{self, ArchiveError};

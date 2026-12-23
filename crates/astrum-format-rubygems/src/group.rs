@@ -233,7 +233,7 @@ async fn cached(ctx: &Ctx, path: &str, signature: &str) -> Result<Option<Asset>,
 
 async fn lock(ctx: &Ctx, path: &str) -> Result<DatabaseTransaction, ContentError> {
     let txn = ctx.db().begin().await?;
-    txn.execute_raw(Statement::from_sql_and_values(
+    txn.execute(Statement::from_sql_and_values(
         txn.get_database_backend(),
         "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
         [format!("rubygems:{}:{path}", ctx.name()).into()],

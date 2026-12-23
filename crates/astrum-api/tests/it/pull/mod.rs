@@ -78,7 +78,7 @@ pub async fn column(node: &Node, sql: &str) -> Vec<String> {
         .state
         .db()
         .conn()
-        .query_all_raw(Statement::from_string(DbBackend::Postgres, sql))
+        .query_all(Statement::from_string(DbBackend::Postgres, sql))
         .await
         .unwrap();
     rows.iter()

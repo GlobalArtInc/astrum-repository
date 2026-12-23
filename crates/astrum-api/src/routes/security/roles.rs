@@ -491,7 +491,7 @@ async fn remove(
         "UPDATE security_role SET roles = roles - $1::text, updated_at = now() WHERE roles @> jsonb_build_array($1::text)",
         "UPDATE security_user_role SET roles = roles - $1::text, updated_at = now() WHERE roles @> jsonb_build_array($1::text)",
     ] {
-        txn.execute_raw(Statement::from_sql_and_values(
+        txn.execute(Statement::from_sql_and_values(
             DbBackend::Postgres,
             sql,
             [id.clone().into()],

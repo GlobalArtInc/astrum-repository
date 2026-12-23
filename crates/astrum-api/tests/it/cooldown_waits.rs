@@ -126,7 +126,7 @@ async fn the_release_announces_each_due_blocked_wait_once() {
         .state
         .db()
         .conn()
-        .execute_raw(Statement::from_string(
+        .execute(Statement::from_string(
             DbBackend::Postgres,
             "INSERT INTO notification_channel (id, name, type, events) \
              VALUES (gen_random_uuid(), 'releases', 'webhook', ARRAY['cooldown.released'])",
@@ -151,7 +151,7 @@ async fn the_release_announces_each_due_blocked_wait_once() {
 
     let db = fixture.state.db().conn();
     let remaining = db
-        .query_one_raw(Statement::from_string(
+        .query_one(Statement::from_string(
             DbBackend::Postgres,
             "SELECT count(*)::bigint AS n FROM cooldown_wait",
         ))
@@ -160,7 +160,7 @@ async fn the_release_announces_each_due_blocked_wait_once() {
         .unwrap();
     assert_eq!(remaining.try_get::<i64>("", "n").unwrap(), 1);
     let changes = db
-        .query_all_raw(Statement::from_string(
+        .query_all(Statement::from_string(
             DbBackend::Postgres,
             "SELECT repository, format, namespace, name, version, action, initiator \
              FROM notification_change WHERE action = 'cooldown.released' ORDER BY id",

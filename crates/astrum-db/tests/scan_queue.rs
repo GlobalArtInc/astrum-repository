@@ -2,7 +2,7 @@ use astrum_testkit::TestDatabase;
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 
 async fn count(conn: &impl ConnectionTrait, table: &str) -> i64 {
-    conn.query_one_raw(Statement::from_string(
+    conn.query_one(Statement::from_string(
         DbBackend::Postgres,
         format!("SELECT count(*) AS n FROM {table}"),
     ))
@@ -32,7 +32,7 @@ async fn setup() -> (TestDatabase, astrum_db::Database) {
 }
 
 async fn component(conn: &impl ConnectionTrait, repository: &str, name: &str) -> i64 {
-    conn.query_one_raw(Statement::from_string(
+    conn.query_one(Statement::from_string(
         DbBackend::Postgres,
         format!(
             "INSERT INTO component (repository, format, name, version) \
@@ -60,7 +60,7 @@ async fn asset(conn: &impl ConnectionTrait, component_id: i64) {
 }
 
 async fn queued(conn: &DatabaseConnection, component_id: i64) -> i64 {
-    conn.query_one_raw(Statement::from_string(
+    conn.query_one(Statement::from_string(
         DbBackend::Postgres,
         format!("SELECT count(*) AS n FROM scan_queue WHERE component_id = {component_id}"),
     ))
@@ -72,7 +72,7 @@ async fn queued(conn: &DatabaseConnection, component_id: i64) -> i64 {
 }
 
 async fn queued_at(conn: &DatabaseConnection) -> chrono::DateTime<chrono::Utc> {
-    conn.query_one_raw(Statement::from_string(
+    conn.query_one(Statement::from_string(
         DbBackend::Postgres,
         "SELECT queued_at FROM scan_queue".to_owned(),
     ))
@@ -92,7 +92,7 @@ async fn a_component_is_queued_once_and_only_in_a_repository_with_a_policy() {
     assert_eq!(queued(conn, guarded).await, 1);
     assert_eq!(queued(conn, open).await, 0);
     let reason: String = conn
-        .query_one_raw(Statement::from_string(
+        .query_one(Statement::from_string(
             DbBackend::Postgres,
             "SELECT reason FROM scan_queue".to_owned(),
         ))

@@ -121,7 +121,7 @@ async fn parents(
     policy: &str,
 ) -> Result<Vec<Held>, DbErr> {
     let rows = db
-        .query_all_raw(Statement::from_sql_and_values(
+        .query_all(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT v.policy, v.policy_revision, v.state, v.blocked, v.reasons \
              FROM docker_manifest_child c \
@@ -157,7 +157,7 @@ async fn tagged(
     digest: &str,
 ) -> Result<Vec<i64>, DbErr> {
     let rows = db
-        .query_all_raw(Statement::from_sql_and_values(
+        .query_all(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT DISTINCT component_id FROM asset \
              WHERE repository = $1 AND format = 'docker' AND kind = 'tag' \

@@ -65,7 +65,7 @@ impl Setup {
         let db = self.sender.fixture.state.db().conn();
         use sea_orm::{ConnectionTrait, DbBackend, Statement};
         let row = db
-            .query_one_raw(Statement::from_string(DbBackend::Postgres, sql))
+            .query_one(Statement::from_string(DbBackend::Postgres, sql))
             .await
             .unwrap()
             .unwrap();
@@ -81,7 +81,7 @@ impl Setup {
             .state
             .db()
             .conn()
-            .query_all_raw(Statement::from_string(DbBackend::Postgres, sql))
+            .query_all(Statement::from_string(DbBackend::Postgres, sql))
             .await
             .unwrap();
         rows.iter()

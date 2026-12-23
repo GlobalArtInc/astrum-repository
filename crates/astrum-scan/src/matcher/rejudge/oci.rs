@@ -28,7 +28,7 @@ pub(super) async fn fan_out(
     let mut subjects = 0u64;
     loop {
         let row = db
-            .query_one_raw(Statement::from_sql_and_values(
+            .query_one(Statement::from_sql_and_values(
                 DbBackend::Postgres,
                 sql.clone(),
                 [package_id.into(), after.into(), chunk.into()],

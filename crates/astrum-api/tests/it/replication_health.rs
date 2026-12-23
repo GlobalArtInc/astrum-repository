@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use astrum_replication::dispatch::{Pass, Settings};
 use axum::http::{Method, StatusCode};
-use cluster::{Fail, Node, REMOTES, connect_with, pair, replicate};
+use cluster::{Fail, REMOTES, pair};
 use serde_json::json;
 use support::Auth;
 
@@ -120,10 +120,7 @@ async fn a_remote_that_answers_with_another_instance_is_stored_again() {
 
 #[tokio::test]
 async fn a_remote_changed_in_the_middle_of_a_transfer_gets_nothing_more() {
-    let sender = Node::start(&["source"]).await;
-    let receiver = Node::start(&["mirror"]).await;
-    let remote = connect_with(&sender, &receiver, json!({"maxConcurrency": 1})).await;
-    replicate(&sender, &remote, "source", "mirror", json!({})).await;
+    let (sender, receiver) = pair().await;
     sender.put("source", "/docs/a.txt", b"alpha").await;
     receiver.force.hold("/blobs/missing");
     let settings = Settings {

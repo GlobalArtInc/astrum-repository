@@ -53,7 +53,7 @@ pub async fn reconcile(
         return Ok(None);
     };
     let row = txn
-        .query_one_raw(Statement::from_sql_and_values(
+        .query_one(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT count(*)::bigint AS assets, coalesce(sum(size), 0)::bigint AS bytes \
              FROM asset WHERE repository = $1",
@@ -71,7 +71,7 @@ pub async fn reconcile(
         bytes_drift: actual.bytes - held.bytes,
     };
     if reconciled.corrected() {
-        txn.execute_raw(Statement::from_sql_and_values(
+        txn.execute(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "UPDATE repository_usage SET assets = $2, bytes = $3, updated_at = now() \
              WHERE repository = $1",

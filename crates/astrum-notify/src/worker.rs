@@ -191,7 +191,7 @@ impl Notifier {
                         .notice
                         .map(|notice| Envelope::new(notice, links))
                         .map(|envelope| serde_json::to_value(envelope).expect("serializable"));
-                    txn.execute_raw(Statement::from_sql_and_values(
+                    txn.execute(Statement::from_sql_and_values(
                         DbBackend::Postgres,
                         "INSERT INTO notification_delivery \
                          (channel_id, delivery_id, event, text, notice, written_at) \
@@ -280,7 +280,7 @@ impl Notifier {
                         "a notification will be sent again"
                     );
                     self.db()
-                        .execute_raw(Statement::from_sql_and_values(
+                        .execute(Statement::from_sql_and_values(
                             DbBackend::Postgres,
                             "UPDATE notification_delivery SET attempts = $2, last_error = $3, \
                              next_attempt_at = now() + make_interval(secs => $4) WHERE id = $1",
@@ -309,7 +309,7 @@ impl Notifier {
 
     async fn forget(&self, id: i64) -> Result<(), DbErr> {
         self.db()
-            .execute_raw(Statement::from_sql_and_values(
+            .execute(Statement::from_sql_and_values(
                 DbBackend::Postgres,
                 "DELETE FROM notification_delivery WHERE id = $1",
                 [id.into()],

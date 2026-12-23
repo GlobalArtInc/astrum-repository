@@ -15,7 +15,7 @@ use futures_util::Stream;
 use sea_orm::sea_query::{Expr, OnConflict};
 use sea_orm::{
     ActiveValue, ColumnTrait, ConnectionTrait, DatabaseTransaction, DbBackend, EntityTrait,
-    ExprTrait, PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, Statement, TransactionTrait,
+    PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, Statement, TransactionTrait,
 };
 use serde_json::Value;
 use uuid::Uuid;
@@ -382,7 +382,7 @@ impl Room {
     fn new(limit: i64, used: i64, replaceable: i64) -> Self {
         let free = limit.saturating_sub(used).saturating_add(replaceable);
         Self {
-            allowed: Ord::max(Ord::max(free, replaceable), 0) as u64,
+            allowed: free.max(replaceable).max(0) as u64,
             limit,
             used,
         }
@@ -804,7 +804,7 @@ async fn lock_components(
     if ids.is_empty() {
         return Ok(HashSet::new());
     }
-    db.query_all_raw(Statement::from_sql_and_values(
+    db.query_all(Statement::from_sql_and_values(
         DbBackend::Postgres,
         "SELECT id FROM component WHERE id = ANY($1) ORDER BY id FOR UPDATE",
         [ids.to_vec().into()],
@@ -824,7 +824,7 @@ pub(crate) async fn lock_repository(
     repository: &str,
 ) -> Result<bool, ContentError> {
     Ok(db
-        .query_one_raw(Statement::from_sql_and_values(
+        .query_one(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT 1 AS present FROM repository WHERE name = $1 FOR KEY SHARE",
             [repository.into()],
@@ -838,7 +838,7 @@ pub(crate) async fn lock_usage(
     repository: &str,
 ) -> Result<Usage, ContentError> {
     let row = db
-        .query_one_raw(Statement::from_sql_and_values(
+        .query_one(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT assets, bytes FROM repository_usage WHERE repository = $1 FOR UPDATE",
             [repository.into()],
@@ -1088,7 +1088,7 @@ async fn remove_asset(
         return Err(ContentError::Protected(reason));
     }
     let Some(deleted) = txn
-        .query_one_raw(Statement::from_sql_and_values(
+        .query_one(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "DELETE FROM asset WHERE id = $1 AND component_id IS NOT DISTINCT FROM $2 RETURNING blob_store, blob_id",
             [current.id.into(), current.component_id.into()],
@@ -1731,7 +1731,7 @@ async fn write_many(
     if holds::consume(txn, &new_blobs).await? != new_blobs.len() as u64 {
         return Err(ContentError::Conflict(HOLD_LOST.to_owned()));
     }
-    txn.query_one_raw(Statement::from_sql_and_values(
+    txn.query_one(Statement::from_sql_and_values(
         DbBackend::Postgres,
         "SELECT set_config('astrum.action', $1, true), set_config('astrum.initiator', $2, true)",
         [action.into(), ctx.uploader().into()],

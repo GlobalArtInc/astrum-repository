@@ -33,7 +33,7 @@ async fn execute(fixture: &Fixture, sql: &str) {
         .state
         .db()
         .conn()
-        .execute_raw(Statement::from_string(DbBackend::Postgres, sql))
+        .execute(Statement::from_string(DbBackend::Postgres, sql))
         .await
         .unwrap();
 }
@@ -43,7 +43,7 @@ async fn number(fixture: &Fixture, sql: &str) -> i64 {
         .state
         .db()
         .conn()
-        .query_one_raw(Statement::from_string(DbBackend::Postgres, sql))
+        .query_one(Statement::from_string(DbBackend::Postgres, sql))
         .await
         .unwrap()
         .unwrap()
@@ -56,7 +56,7 @@ async fn text(fixture: &Fixture, sql: &str) -> String {
         .state
         .db()
         .conn()
-        .query_one_raw(Statement::from_string(DbBackend::Postgres, sql))
+        .query_one(Statement::from_string(DbBackend::Postgres, sql))
         .await
         .unwrap()
         .unwrap()

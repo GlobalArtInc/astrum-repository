@@ -39,7 +39,7 @@ impl Reconciling for Node {
     async fn queued(&self) -> Vec<String> {
         let db = self.fixture.state.db().conn();
         let rows = db
-            .query_all_raw(Statement::from_string(
+            .query_all(Statement::from_string(
                 DbBackend::Postgres,
                 "SELECT name, reason FROM replication_item ORDER BY name",
             ))

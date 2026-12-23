@@ -40,7 +40,7 @@ impl TaskKind for PurgeExpired {
             0 => 0,
             minutes => {
                 run.db()
-                    .execute_raw(Statement::from_sql_and_values(
+                    .execute(Statement::from_sql_and_values(
                         DbBackend::Postgres,
                         "DELETE FROM user_session WHERE last_seen_at < now() - make_interval(mins => $1)",
                         [(minutes as i32).into()],
@@ -60,7 +60,7 @@ impl TaskKind for PurgeExpired {
         });
         let tokens = run
             .db()
-            .execute_raw(Statement::from_string(
+            .execute(Statement::from_string(
                 DbBackend::Postgres,
                 "DELETE FROM format_token WHERE expires_at IS NOT NULL AND expires_at < now()",
             ))

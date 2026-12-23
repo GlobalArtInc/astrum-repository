@@ -179,7 +179,7 @@ pub async fn queue_within(
         return Ok(Queued { queued: 0, cut });
     }
     let row = txn
-        .query_one_raw(Statement::from_sql_and_values(
+        .query_one(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT notification_capture_events($1, $2::bigint[], $3::text[]) AS n",
             [ACTION.into(), components.into(), details.into()],
@@ -254,7 +254,7 @@ async fn hits(
         third = first + 2,
     );
     let rows = txn
-        .query_all_raw(Statement::from_sql_and_values(
+        .query_all(Statement::from_sql_and_values(
             DbBackend::Postgres,
             sql,
             values,
@@ -285,7 +285,7 @@ async fn hits(
 }
 
 async fn database_time(txn: &DatabaseTransaction) -> Result<chrono::DateTime<chrono::Utc>, DbErr> {
-    txn.query_one_raw(Statement::from_string(
+    txn.query_one(Statement::from_string(
         DbBackend::Postgres,
         "SELECT clock_timestamp() AS at",
     ))

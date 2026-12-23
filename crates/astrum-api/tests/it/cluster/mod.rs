@@ -109,7 +109,7 @@ impl Node {
 
     pub async fn sql(&self, sql: &str) {
         let db = self.fixture.state.db().conn();
-        db.execute_raw(Statement::from_string(DbBackend::Postgres, sql))
+        db.execute(Statement::from_string(DbBackend::Postgres, sql))
             .await
             .unwrap();
     }
@@ -117,7 +117,7 @@ impl Node {
     pub async fn number(&self, sql: &str) -> i64 {
         let db = self.fixture.state.db().conn();
         let row = db
-            .query_one_raw(Statement::from_string(DbBackend::Postgres, sql))
+            .query_one(Statement::from_string(DbBackend::Postgres, sql))
             .await
             .unwrap()
             .unwrap();
@@ -127,7 +127,7 @@ impl Node {
     pub async fn text(&self, sql: &str) -> Option<String> {
         let db = self.fixture.state.db().conn();
         let row = db
-            .query_one_raw(Statement::from_string(DbBackend::Postgres, sql))
+            .query_one(Statement::from_string(DbBackend::Postgres, sql))
             .await
             .unwrap()?;
         row.try_get("", "t").unwrap()
@@ -170,7 +170,7 @@ impl Node {
     pub async fn state(&self) -> Option<(String, i32, i64)> {
         let db = self.fixture.state.db().conn();
         let row = db
-            .query_one_raw(Statement::from_string(
+            .query_one(Statement::from_string(
                 DbBackend::Postgres,
                 "SELECT state, attempts, generation FROM replication_item ORDER BY id LIMIT 1",
             ))
@@ -190,14 +190,14 @@ impl Node {
 
     pub async fn insert(&self, repository: &str, action: &str, name: &str) {
         let txn = self.fixture.state.db().conn().begin().await.unwrap();
-        txn.execute_raw(Statement::from_sql_and_values(
+        txn.execute(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT set_config('astrum.action', $1, true)",
             [action.into()],
         ))
         .await
         .unwrap();
-        txn.execute_raw(Statement::from_sql_and_values(
+        txn.execute(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "INSERT INTO component (repository, format, namespace, name, version) \
              VALUES ($1, 'raw', '/d', $2, '')",
@@ -210,14 +210,14 @@ impl Node {
 
     pub async fn sql_as(&self, action: &str, sql: &str) {
         let txn = self.fixture.state.db().conn().begin().await.unwrap();
-        txn.execute_raw(Statement::from_sql_and_values(
+        txn.execute(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT set_config('astrum.action', $1, true)",
             [action.into()],
         ))
         .await
         .unwrap();
-        txn.execute_raw(Statement::from_string(DbBackend::Postgres, sql))
+        txn.execute(Statement::from_string(DbBackend::Postgres, sql))
             .await
             .unwrap();
         txn.commit().await.unwrap();

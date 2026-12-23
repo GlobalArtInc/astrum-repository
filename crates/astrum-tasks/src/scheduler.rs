@@ -136,7 +136,7 @@ impl Tasks {
             let next = schedule.next_after(now).map(|next| next.fixed_offset());
             let advanced = self
                 .db()
-                .execute_raw(Statement::from_sql_and_values(
+                .execute(Statement::from_sql_and_values(
                     DbBackend::Postgres,
                     "UPDATE task SET next_run_at = $2 WHERE id = $1 AND next_run_at = $3",
                     [task.id.into(), next.into(), task.next_run_at.into()],
@@ -173,7 +173,7 @@ impl Tasks {
             };
             let claimed = self
                 .db()
-                .execute_raw(Statement::from_sql_and_values(
+                .execute(Statement::from_sql_and_values(
                     DbBackend::Postgres,
                     "UPDATE task_run SET state = 'running', started_at = now(), node = $2 \
                      WHERE id = $1 AND state = 'waiting'",

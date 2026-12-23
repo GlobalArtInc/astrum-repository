@@ -9,7 +9,7 @@ use crate::{TestDatabase, admin_url, template};
 async fn count(sql: &str, value: &str) -> i64 {
     let conn = Database::connect(admin_url().expose()).await.unwrap();
     let row = conn
-        .query_one_raw(Statement::from_sql_and_values(
+        .query_one(Statement::from_sql_and_values(
             DbBackend::Postgres,
             sql,
             [Value::from(value)],
@@ -40,7 +40,7 @@ async fn templates() -> i64 {
 async fn assert_migrated(db: &astrum_db::Database) {
     let row = db
         .conn()
-        .query_one_raw(Statement::from_string(
+        .query_one(Statement::from_string(
             DbBackend::Postgres,
             format!("SELECT count(*) AS count FROM \"{LEDGER}\""),
         ))

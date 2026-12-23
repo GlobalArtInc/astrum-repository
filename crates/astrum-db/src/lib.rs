@@ -9,7 +9,7 @@ pub mod system;
 use std::time::Duration;
 
 use sea_orm::sqlx::pool::PoolConnection;
-use sea_orm::sqlx::{self, AssertSqlSafe, Executor, Postgres};
+use sea_orm::sqlx::{self, Executor, Postgres};
 use sea_orm::{
     ConnectOptions, ConnectionTrait, DatabaseConnection, DbBackend, DbErr, Statement,
     TransactionTrait,
@@ -112,7 +112,7 @@ impl Database {
     pub async fn accepts_writes(&self) -> Result<bool, Error> {
         let row = self
             .conn
-            .query_one_raw(Statement::from_string(
+            .query_one(Statement::from_string(
                 DbBackend::Postgres,
                 "SELECT pg_is_in_recovery() OR current_setting('transaction_read_only') = 'on' AS read_only",
             ))
@@ -141,7 +141,7 @@ impl SessionLock {
             .map_err(Error::Lock)?;
         connection.close_on_drop();
         connection
-            .execute(AssertSqlSafe(format!("SELECT pg_advisory_lock({key})")))
+            .execute(format!("SELECT pg_advisory_lock({key})").as_str())
             .await
             .map_err(Error::Lock)?;
         Ok(Self { connection, key })
@@ -149,7 +149,7 @@ impl SessionLock {
 
     async fn release(mut self) {
         let release = format!("SELECT pg_advisory_unlock({})", self.key);
-        let _ = self.connection.execute(AssertSqlSafe(release)).await;
+        let _ = self.connection.execute(release.as_str()).await;
     }
 }
 
@@ -160,7 +160,7 @@ async fn prepare_schema(conn: &DatabaseConnection, schema: &str) -> Result<(), E
     };
     check_schema(schema).map_err(|error| failed(DbErr::Custom(error.to_string())))?;
     let present = conn
-        .query_one_raw(Statement::from_sql_and_values(
+        .query_one(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT 1 AS present FROM pg_namespace WHERE nspname = $1",
             [schema.into()],

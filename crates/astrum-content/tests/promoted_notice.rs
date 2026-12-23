@@ -20,7 +20,7 @@ async fn actions(world: &World, repository: &str) -> String {
     world
         .db
         .conn()
-        .query_one_raw(Statement::from_sql_and_values(
+        .query_one(Statement::from_sql_and_values(
             DbBackend::Postgres,
             "SELECT coalesce(string_agg(action, ',' ORDER BY action, id), '') AS list FROM notification_change WHERE repository = $1",
             [repository.into()],

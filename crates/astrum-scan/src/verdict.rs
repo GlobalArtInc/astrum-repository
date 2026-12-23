@@ -170,7 +170,7 @@ pub struct Depth {
 
 pub async fn depth(db: &impl ConnectionTrait) -> Result<Depth, DbErr> {
     let row = db
-        .query_one_raw(Statement::from_string(
+        .query_one(Statement::from_string(
             DbBackend::Postgres,
             "SELECT count(*) AS queued, \
                COALESCE(EXTRACT(EPOCH FROM now() - min(queued_at)), 0)::float8 AS oldest \
