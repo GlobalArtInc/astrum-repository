@@ -15,6 +15,7 @@ pub mod limits;
 pub mod metrics;
 mod notify_mail;
 mod relying_party;
+mod response_policy;
 pub mod revisions;
 pub mod routes;
 pub mod second_factor;
@@ -398,6 +399,7 @@ pub fn routes_with(state: AppState, extra: Router<AppState>) -> Router {
             state.clone(),
             base_url::scope,
         ))
+        .layer(middleware::from_fn(response_policy::apply))
         .with_state(state)
 }
 

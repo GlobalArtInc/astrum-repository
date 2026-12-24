@@ -166,6 +166,40 @@ async fn sites_serve_only_raw_repositories() {
 }
 
 #[tokio::test]
+async fn old_content_urls_serve_stored_pages_sandboxed() {
+    let fixture = ready().await;
+    repositories(&fixture).await;
+    let stored = fixture
+        .send_body(
+            Method::PUT,
+            "/repository/files/x.html",
+            Auth::Admin,
+            Body::from("<html><script>alert(document.cookie)</script></html>"),
+            &[],
+        )
+        .await;
+    assert_eq!(stored.status, StatusCode::CREATED, "{}", stored.text());
+    for path in [
+        "/content/sites/files/x.html",
+        "/service/local/repositories/files/x.html",
+    ] {
+        let reply = fixture.call(Method::GET, path, Auth::Admin, None).await;
+        assert_eq!(reply.status, StatusCode::OK, "{path}");
+        assert_eq!(reply.headers[header::CONTENT_TYPE], "text/html", "{path}");
+        assert_eq!(
+            reply.headers[header::CONTENT_SECURITY_POLICY],
+            "sandbox",
+            "{path}"
+        );
+        assert_eq!(
+            reply.headers[header::X_CONTENT_TYPE_OPTIONS],
+            "nosniff",
+            "{path}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn malformed_and_unknown_addresses_answer_like_the_old_server() {
     let fixture = ready().await;
     repositories(&fixture).await;

@@ -8,6 +8,8 @@ use crate::limits::{CONCURRENT_MESSAGE, RATE_MESSAGE};
 use crate::store::Asset;
 use crate::{ContentError, Ctx};
 
+const CONTENT_POLICY: &str = "sandbox";
+
 #[derive(Clone, Debug, Default)]
 pub struct Serve {
     pub disposition: Option<&'static str>,
@@ -211,7 +213,9 @@ pub async fn serve(
             header::LAST_MODIFIED,
             httpdate::fmt_http_date(last_modified),
         )
-        .header(header::ACCEPT_RANGES, "bytes");
+        .header(header::ACCEPT_RANGES, "bytes")
+        .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
+        .header(header::CONTENT_SECURITY_POLICY, CONTENT_POLICY);
     if let Some(disposition) = options.disposition {
         builder = builder.header(header::CONTENT_DISPOSITION, disposition);
     }

@@ -251,6 +251,75 @@ async fn hosted_files_go_in_and_come_out() {
 }
 
 #[tokio::test]
+async fn stored_pages_are_served_sandboxed_on_every_answer() {
+    let fixture = ready().await;
+    create(&fixture, "hosted", hosted("pages", "ALLOW")).await;
+    let page: &'static [u8] =
+        b"<html><body><script>fetch('/service/rest/v1/repositories')</script></body></html>";
+    let image: &'static [u8] =
+        b"<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(document.cookie)</script></svg>";
+    for (path, body, kind) in [
+        ("/repository/pages/x.html", page, "text/html"),
+        ("/repository/pages/x.svg", image, "image/svg+xml"),
+    ] {
+        assert_eq!(
+            put(&fixture, path, body, Auth::Admin).await,
+            StatusCode::CREATED,
+            "{path}"
+        );
+        let whole = fixture.call(Method::GET, path, Auth::Admin, None).await;
+        assert_eq!(
+            (whole.status, whole.body.as_slice()),
+            (StatusCode::OK, body)
+        );
+        assert_eq!(whole.headers[header::CONTENT_TYPE], kind);
+        assert_eq!(whole.headers[header::CONTENT_DISPOSITION], "inline");
+        let etag = whole.headers[header::ETAG].to_str().unwrap().to_owned();
+        let head = fixture.call(Method::HEAD, path, Auth::Admin, None).await;
+        let part = fixture
+            .send(
+                Method::GET,
+                path,
+                Auth::Admin,
+                None,
+                &[("range", "bytes=0-4")],
+            )
+            .await;
+        let cached = fixture
+            .send(
+                Method::GET,
+                path,
+                Auth::Admin,
+                None,
+                &[("if-none-match", &etag)],
+            )
+            .await;
+        for (reply, status) in [
+            (&whole, StatusCode::OK),
+            (&head, StatusCode::OK),
+            (&part, StatusCode::PARTIAL_CONTENT),
+            (&cached, StatusCode::NOT_MODIFIED),
+        ] {
+            assert_eq!(reply.status, status, "{path}");
+            assert_eq!(
+                reply
+                    .headers
+                    .get_all(header::CONTENT_SECURITY_POLICY)
+                    .iter()
+                    .collect::<Vec<_>>(),
+                ["sandbox"],
+                "{path} {status}"
+            );
+            assert_eq!(
+                reply.headers[header::X_CONTENT_TYPE_OPTIONS],
+                "nosniff",
+                "{path} {status}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
 async fn uploads_record_the_peer_unless_a_trusted_proxy_names_the_client() {
     let fixture = ready().await;
     fixture.trust(&["10.0.0.0/8"]);

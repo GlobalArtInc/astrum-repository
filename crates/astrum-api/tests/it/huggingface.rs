@@ -17,6 +17,7 @@ use support::{Auth, Fixture};
 const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
 const CONFIG: &[u8] = b"{\"model_type\": \"bert\"}\n";
 const WEIGHTS: &[u8] = b"pretend these are model weights, stored in LFS";
+const PAGE: &[u8] = b"<html><body><script>alert(document.cookie)</script></body></html>";
 
 fn sha256(data: &[u8]) -> String {
     hex::encode(Sha256::digest(data))
@@ -28,6 +29,14 @@ struct Hub {
 }
 
 async fn revision(Path((owner, name, revision)): Path<(String, String, String)>) -> Response {
+    if format!("{owner}/{name}") == "acme/page" && (revision == "main" || revision == COMMIT) {
+        return axum::Json(json!({
+            "id": "acme/page",
+            "sha": COMMIT,
+            "siblings": [{"rfilename": "index.html", "size": PAGE.len()}]
+        }))
+        .into_response();
+    }
     if format!("{owner}/{name}") != "acme/tiny" || !(revision == "main" || revision == COMMIT) {
         return (
             StatusCode::NOT_FOUND,
@@ -59,6 +68,9 @@ async fn resolve(
             CONFIG,
         )
             .into_response(),
+        ("acme/page", rest) if rest == format!("{COMMIT}/index.html") => {
+            ([(header::CONTENT_TYPE, "text/html")], PAGE).into_response()
+        }
         ("acme/tiny", rest) if rest == format!("{COMMIT}/weights/model.bin") => (
             StatusCode::FOUND,
             [(header::LOCATION, "/lfs-storage/weights")],
@@ -319,4 +331,23 @@ async fn files_are_cached_per_commit_with_hub_headers() {
         )
         .await;
     assert_eq!(anonymous.status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn hub_pages_are_served_sandboxed() {
+    let (fixture, _) = ready().await;
+    let page = fixture
+        .call(
+            Method::GET,
+            "/repository/hf/acme/page/resolve/main/index.html",
+            Auth::Admin,
+            None,
+        )
+        .await;
+    assert_eq!(page.status, StatusCode::OK, "{}", page.text());
+    assert_eq!(page.body, PAGE);
+    assert_eq!(page.headers[header::CONTENT_TYPE], "text/html");
+    assert!(page.headers.get(header::CONTENT_DISPOSITION).is_none());
+    assert_eq!(page.headers[header::CONTENT_SECURITY_POLICY], "sandbox");
+    assert_eq!(page.headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
 }
