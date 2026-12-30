@@ -53,4 +53,13 @@ describe('the Markdown preview', () => {
     );
     expect(container.textContent).toContain('<script>alert(1)</script>');
   });
+
+  it.each([
+    ['quotes', `${'>'.repeat(4_000)} end`],
+    ['lists', `${'1. '.repeat(4_000)}end`],
+    ['emphasis', `${'__a '.repeat(1_000)}end${'__'.repeat(1_000)}`],
+  ])('shows the text under deeply nested %s', (_, source) => {
+    const { container } = render(<Markdown source={source} />);
+    expect(container.textContent).toContain('end');
+  });
 });
