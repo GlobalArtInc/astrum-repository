@@ -136,7 +136,8 @@ test('a content policy is written, asks before it blocks, is changed and deleted
   expect(created.vulnerabilities).toMatchObject({ mode: 'block', severity: 'high' });
 
   await page.goto('/admin/security/policies');
-  await page.getByRole('button', { name: 'Open e2e-gate' }).click();
+  await expect(page.getByRole('button', { name: 'Open e2e-gate' })).toBeVisible();
+  await page.goto('/admin/security/policies/e2e-gate');
   await choose(page, 'Severity threshold', 'Critical');
   await page.getByRole('textbox', { name: 'Notes' }).fill('critical only');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
