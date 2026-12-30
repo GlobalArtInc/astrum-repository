@@ -1,0 +1,2 @@
+a visitor signs in, returns to the request and refuses it
+consent grants reading only unless changes are allowed

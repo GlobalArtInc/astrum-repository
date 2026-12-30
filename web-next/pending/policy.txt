@@ -1,0 +1,6 @@
+a content policy is written, asks before it blocks, is changed and deleted
+an exception is added to a policy and revoked
+a release cooldown is set and lists the version it holds back
+a trusted key is added and kept while a policy uses it
+vulnerability data is imported from an archive
+a user without policy rights sees no policy tiles and opens none of the pages
