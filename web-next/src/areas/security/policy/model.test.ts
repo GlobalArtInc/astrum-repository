@@ -8,6 +8,7 @@ import {
   formOf,
   idsOf,
   type Policy,
+  policyHref,
   requestOf,
   validDays,
 } from './model';
@@ -22,6 +23,10 @@ const saved: Policy = {
 };
 
 describe('policy forms', () => {
+  it('encodes the policy name in its address and nothing else', () => {
+    expect(policyHref('team a/strict')).toBe('/admin/security/policies/team%20a%2Fstrict');
+  });
+
   it('sends the three blocks as the REST reads them and the name only when creating', () => {
     const form = {
       ...formOf(saved),

@@ -1,6 +1,6 @@
 import { Button, Card, Flex, Spinner, Text } from '@radix-ui/themes';
 import type { FormEvent, ReactNode } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import { api, path, useApi, useInvalidateApi } from '../../../api';
 import { useCan } from '../../../auth/state';
 import { type Translate, useT } from '../../../i18n';
@@ -23,6 +23,7 @@ import {
 import { POLICIES, TRUSTED_KEYS } from '../api';
 import styles from '../shared/Form.module.css';
 import { explainRefusal } from '../shared/messages';
+import { useLeave } from '../shared/useLeave';
 import { ListEditor } from '../ssrf/ListEditor';
 import {
   blocksEntered,
@@ -105,7 +106,7 @@ function PolicyEditor({ saved }: { saved: Policy | null }) {
   const t = useT();
   const toast = useToast();
   const confirm = useConfirm();
-  const navigate = useNavigate();
+  const { leaving, leave } = useLeave();
   const invalidate = useInvalidateApi();
   const creating = saved === null;
   const savedForm = saved === null ? EMPTY_FORM : formOf(saved);
@@ -121,7 +122,7 @@ function PolicyEditor({ saved }: { saved: Policy | null }) {
           await api.post(POLICIES, requestOf(values, true));
           toast.success(t('security.policy.created', { name: values.name }));
           await invalidate(POLICIES);
-          navigate(policyHref(values.name), { replace: true });
+          leave(policyHref(values.name));
           return;
         }
         await api.put(`${POLICIES}${path`/${values.name}`}`, requestOf(values, false));
@@ -163,8 +164,8 @@ function PolicyEditor({ saved }: { saved: Policy | null }) {
     try {
       await api.delete(`${POLICIES}${path`/${saved.name}`}`);
       toast.success(t('security.policy.deleted', { name: saved.name }));
+      leave(POLICIES_PAGE);
       await invalidate(POLICIES);
-      navigate(POLICIES_PAGE);
     } catch (error) {
       toast.error(t('security.policy.deleteRefused'), describeError(t, error));
     }
@@ -315,7 +316,7 @@ function PolicyEditor({ saved }: { saved: Policy | null }) {
           </Button>
         )}
       </div>
-      <UnsavedChangesGuard when={form.dirty} />
+      <UnsavedChangesGuard when={form.dirty && !leaving} />
     </form>
   );
 }

@@ -34,17 +34,22 @@ afterEach(() => {
 });
 
 describe('the policy page', () => {
-  it('creates a policy with its three blocks and the name', async () => {
+  it('creates a policy with its three blocks and the name, then opens it without asking', async () => {
     const server = fakeServer({
       'POST /service/rest/v1/security/policies': () => jsonResponse(STRICT, 201),
       'GET /service/rest/v1/security/policies/strict': () => jsonResponse(STRICT),
       'GET /service/rest/v1/security/keys': () => jsonResponse([]),
     });
     vi.stubGlobal('fetch', server.fetch);
-    renderWithApp(<PolicyPage />, { path: '/admin/security/policies/create', routes: EDIT_ROUTES });
+    const { router } = renderWithApp(<PolicyPage />, {
+      path: '/admin/security/policies/create',
+      routes: EDIT_ROUTES,
+    });
     await userEvent.type(await screen.findByRole('textbox', { name: 'Name' }), 'strict');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Policy strict created')).toBeInTheDocument();
+    await waitFor(() => expect(router.state.location.pathname).toBe(EDIT_PATH));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(server.calls.find((call) => call.method === 'POST')?.body).toEqual({
       name: 'strict',
       notes: '',
@@ -91,6 +96,34 @@ describe('the policy page', () => {
     expect(server.calls.find((call) => call.method === 'PUT')?.body).toMatchObject({
       vulnerabilities: { mode: 'block' },
     });
+  });
+
+  it('returns to the list after deleting an edited policy without asking about the form', async () => {
+    let deleted = false;
+    const server = editing({
+      'DELETE /service/rest/v1/security/policies/strict': () => {
+        deleted = true;
+        return new Response(null, { status: 204 });
+      },
+    });
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (deleted && String(input) === '/service/rest/v1/security/policies/strict') {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        return jsonResponse({ id: '*', message: 'not found' }, 404);
+      }
+      return server.fetch(input, init);
+    });
+    const { router } = renderWithApp(<PolicyPage />, {
+      path: EDIT_PATH,
+      routes: [...EDIT_ROUTES, { path: '/admin/security/policies', element: <p>list</p> }],
+    });
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Notes' }), 'weekly review');
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await userEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }),
+    );
+    await waitFor(() => expect(router.state.location.pathname).toBe('/admin/security/policies'));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   });
 
   it('shows the refusal of a policy in use as the server wrote it', async () => {
