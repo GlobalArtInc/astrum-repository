@@ -65,13 +65,7 @@ export interface RuleBlock {
 }
 
 export type Block =
-  | HeadingBlock
-  | ParagraphBlock
-  | CodeBlock
-  | QuoteBlock
-  | ListBlock
-  | TableBlock
-  | RuleBlock;
+  HeadingBlock | ParagraphBlock | CodeBlock | QuoteBlock | ListBlock | TableBlock | RuleBlock;
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})\s*([^\s`]*)/;
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
