@@ -2,7 +2,7 @@ import { Badge, Button, Flex, Spinner } from '@radix-ui/themes';
 import { useQueryClient } from '@tanstack/react-query';
 import { FileText, Info, PenLine, PowerOff, Settings, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import { ApiError, api, useApi, useInvalidateApi } from '../../../api';
 import { STATE_KEY, useCan } from '../../../auth/state';
 import { useT } from '../../../i18n';
@@ -17,6 +17,7 @@ import {
   useToast,
 } from '../../../ui';
 import { SettingsForm, SettingsSection, settingsButton } from '../../../ui/SettingsForm';
+import { useLeave } from '../../security/shared/useLeave';
 import styles from './Capabilities.module.css';
 import { CapabilityFields } from './CapabilityFields';
 import {
@@ -72,17 +73,15 @@ function Summary({ capability }: { capability: Capability }) {
   );
 }
 
-function SettingsTab({
-  capability,
-  type,
-  readOnly,
-  onSaved,
-}: {
+interface SettingsTabProps {
   capability: Capability;
   type: CapabilityType;
   readOnly: boolean;
+  leaving: boolean;
   onSaved(): Promise<void>;
-}) {
+}
+
+function SettingsTab({ capability, type, readOnly, leaving, onSaved }: SettingsTabProps) {
   const t = useT();
   const toast = useToast();
   const [baseline, setBaseline] = useState(() => initialCapabilityValues(type, capability));
@@ -147,7 +146,7 @@ function SettingsTab({
         ) : undefined
       }
     >
-      <UnsavedChangesGuard when={dirty && !saving} />
+      <UnsavedChangesGuard when={dirty && !saving && !leaving} />
       <FormError message={formError} />
       <CapabilityFields
         type={type}
@@ -163,7 +162,7 @@ function SettingsTab({
 function Detail({ capability, type }: { capability: Capability; type: CapabilityType }) {
   const t = useT();
   const toast = useToast();
-  const navigate = useNavigate();
+  const { leaving, leave } = useLeave();
   const client = useQueryClient();
   const invalidate = useInvalidateApi();
   const canUpdate = useCan(UPDATE);
@@ -200,8 +199,8 @@ function Detail({ capability, type }: { capability: Capability; type: Capability
   const remove = async () => {
     await api.delete(path);
     toast.success(t('notify.capabilities.deleted', { name: capability.typeName }));
+    leave(LIST_PAGE);
     await refresh();
-    navigate(LIST_PAGE);
   };
 
   const label = (Icon: typeof Info, text: string) => (
@@ -268,6 +267,7 @@ function Detail({ capability, type }: { capability: Capability; type: Capability
                 capability={capability}
                 type={type}
                 readOnly={!canUpdate}
+                leaving={leaving}
                 onSaved={refresh}
               />
             ),

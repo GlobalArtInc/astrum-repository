@@ -153,7 +153,7 @@ export const UNKNOWN_LICENSE_OPTIONS: Array<Choice<UnknownLicense>> = [
 ];
 
 export function policyHref(name: string): string {
-  return path`${POLICIES_PAGE}/${name}`;
+  return `${POLICIES_PAGE}${path`/${name}`}`;
 }
 
 export function severityOf(text: string): Severity | null {

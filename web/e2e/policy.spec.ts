@@ -132,12 +132,14 @@ test('a content policy is written, asks before it blocks, is changed and deleted
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await warning.getByRole('button', { name: 'Save and Block' }).click();
   await expect(toast(page, 'Policy e2e-gate created')).toBeVisible();
+  await expect(page).toHaveURL(/\/admin\/security\/policies\/e2e-gate$/);
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
   const created = await admin.get<SavedPolicy>(`${POLICIES}/e2e-gate`);
   expect(created.vulnerabilities).toMatchObject({ mode: 'block', severity: 'high' });
 
   await page.goto('/admin/security/policies');
-  await expect(page.getByRole('button', { name: 'Open e2e-gate' })).toBeVisible();
-  await page.goto('/admin/security/policies/e2e-gate');
+  await page.getByRole('button', { name: 'Open e2e-gate' }).click();
+  await expect(page).toHaveURL(/\/admin\/security\/policies\/e2e-gate$/);
   await choose(page, 'Severity threshold', 'Critical');
   await page.getByRole('textbox', { name: 'Notes' }).fill('critical only');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -209,6 +211,7 @@ test('a release cooldown is set and lists the version it holds back', async ({ p
     await expect(page.getByRole('list', { name: 'Excluded packages' })).toContainText('@internal/*');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(toast(page, 'Policy e2e-fresh created')).toBeVisible();
+    await expect(page).toHaveURL(/\/admin\/security\/policies\/e2e-fresh$/);
     expect((await admin.get<SavedPolicy>(`${POLICIES}/e2e-fresh`)).cooldown).toEqual({
       mode: 'block',
       minAgeDays: 14,

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeServer, jsonResponse, renderWithApp } from '../../../test/render';
 import CapabilitiesPage from './CapabilitiesPage';
+import CapabilityPage from './CapabilityPage';
 import CreateCapabilityPage from './CreateCapabilityPage';
 import { CAPABILITIES, TYPES } from './model';
 
@@ -106,5 +107,39 @@ describe('the capability pages', () => {
       notes: '',
       properties: { url: 'https://repo.example.com' },
     });
+  }, 30_000);
+
+  it('leaves for the list after deleting a capability with unsaved settings without asking', async () => {
+    const path = `${CAPABILITIES}/baseurl`;
+    let deleted = false;
+    const fake = fakeServer({
+      [`GET ${path}`]: () => jsonResponse(capability('baseurl', 'Base URL', 'Core', true)),
+      [`GET ${TYPES}`]: () => jsonResponse(TYPE_LIST),
+      [`DELETE ${path}`]: () => {
+        deleted = true;
+        return new Response(null, { status: 204 });
+      },
+    });
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (deleted && String(input) === path && (init?.method ?? 'GET') === 'GET') {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        return jsonResponse({ id: '*', message: 'not found' }, 404);
+      }
+      return fake.fetch(input, init);
+    });
+    const { router } = renderWithApp(<CapabilityPage />, {
+      path: '/admin/system/capabilities/baseurl?tab=settings',
+      routes: [
+        { path: '/admin/system/capabilities', element: <p>list</p> },
+        { path: '/admin/system/capabilities/:id', element: <CapabilityPage /> },
+      ],
+    });
+    await userEvent.type(await screen.findByLabelText(/^URL/), 'https://repo.example.com');
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await userEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }),
+    );
+    await waitFor(() => expect(router.state.location.pathname).toBe('/admin/system/capabilities'));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   }, 30_000);
 });
