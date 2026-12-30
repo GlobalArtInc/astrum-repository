@@ -272,7 +272,7 @@ function CreatedDialog({ token, onClose }: { token: CreatedToken | null; onClose
             </div>
             <h3 className={styles.usageTitle}>{t('user.tokens.usage')}</h3>
             <p className={styles.usageText}>{t('user.tokens.usageText')}</p>
-            <Tabs.Root defaultValue="docker">
+            <Tabs.Root defaultValue="docker" className={styles.usage}>
               <Tabs.List>
                 {USAGE_KINDS.map((kind) => (
                   <Tabs.Trigger key={kind} value={kind}>
