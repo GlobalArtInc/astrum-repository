@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, noHorizontalScroll, signIn, test } from './fixtures';
+import { checkScreen, SCREEN_RULES } from './rules';
 import { AdminApi, signInAs } from './security-support';
 import { startServer } from './server';
 
@@ -90,6 +91,7 @@ async function shoot(page: Page, name: string, heading?: string) {
   if (DIR) {
     const dir = DIR;
     mkdirSync(dir, { recursive: true });
+    await checkScreen(page, name, SCREEN_RULES);
     await page.screenshot({ path: join(dir, `${name}.png`) });
   }
 }

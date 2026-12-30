@@ -1,0 +1,3 @@
+the image page shows the signer, the provenance and the SBOM packages
+an untrusted signature is invalid and a bare image shows nothing attached
+a user without the rights sees nothing of the image
