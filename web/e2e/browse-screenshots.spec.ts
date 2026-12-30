@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { SEED, seedBrowse } from './browse-seed';
 import { expect, signIn, test } from './fixtures';
+import { checkScreen, SCREEN_RULES } from './rules';
 
 const DIR = process.env.ASTRUM_SHOTS_DIR;
 const SIZES = [
@@ -17,6 +18,7 @@ async function shoot(page: Page, name: string) {
   if (DIR) {
     mkdirSync(DIR, { recursive: true });
     await page.waitForTimeout(300);
+    await checkScreen(page, name, SCREEN_RULES);
     await page.screenshot({ path: join(DIR, `${name}.png`) });
   }
 }

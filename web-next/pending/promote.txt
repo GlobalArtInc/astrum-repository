@@ -1,0 +1,4 @@
+a component is previewed and then copied to another repository
+a move needs a preview first and removes the source
+different content in the target is reported and kept
+a user without the rights is offered no promotion and no component page

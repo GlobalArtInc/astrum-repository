@@ -1,0 +1,4 @@
+a customer is created with a valid and unused id
+a token is shown once, downloads and stops after it is revoked
+disabling stops the tokens, all are revoked and deleting asks for the id
+a user without the customers right neither sees nor opens customers

@@ -1,0 +1,3 @@
+a remote is validated, saved, checked, edited and deleted
+a replication sends components, shows its state, pauses and is deleted
+a user without the replication right neither sees nor opens replication
