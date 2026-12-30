@@ -1,5 +1,56 @@
 import { describe, expect, it } from 'vitest';
-import { parseMarkdown, safeHref } from './markdown';
+import {
+  BLOCK_DEPTH,
+  type Block,
+  INLINE_DEPTH,
+  type Inline,
+  parseMarkdown,
+  safeHref,
+  TABLE_AREA,
+} from './markdown';
+
+const LONG = 200_000;
+const GENEROUS = 10_000;
+
+function inlineDepth(nodes: Inline[]): number {
+  return Math.max(0, ...nodes.map((node) => ('children' in node ? 1 + inlineDepth(node.children) : 0)));
+}
+
+function blockDepth(blocks: Block[]): number {
+  return Math.max(
+    0,
+    ...blocks.map((block) => {
+      if (block.kind === 'quote') {
+        return 1 + blockDepth(block.blocks);
+      }
+      return block.kind === 'list' ? 1 + Math.max(...block.items.map(blockDepth)) : 0;
+    }),
+  );
+}
+
+function outline(nodes: Inline[]): string {
+  return nodes
+    .map((node) => {
+      switch (node.kind) {
+        case 'text':
+          return node.text;
+        case 'codeSpan':
+          return `code(${node.text})`;
+        case 'link':
+          return `link(${node.href}: ${outline(node.children)})`;
+        case 'break':
+          return ' break() ';
+        default:
+          return `${node.kind}(${outline(node.children)})`;
+      }
+    })
+    .join('');
+}
+
+function paragraph(source: string): Inline[] {
+  const [block] = parseMarkdown(source);
+  return block?.kind === 'paragraph' ? block.children : [];
+}
 
 describe('the Markdown parser', () => {
   it('parses the usual blocks', () => {
@@ -61,4 +112,87 @@ describe('the Markdown parser', () => {
     expect(safeHref('/relative')).toBeNull();
     expect(safeHref('javascript:x')).toBeNull();
   });
+
+  it.each([
+    ['quotes', '>'],
+    ['lists', '1. '],
+  ])('keeps %s nested past the limit as text', (_, marker) => {
+    const deep = parseMarkdown(`${marker.repeat(LONG)}end`);
+    expect(blockDepth(deep)).toBe(BLOCK_DEPTH);
+    expect(JSON.stringify(deep)).toContain(`${marker.repeat(LONG - BLOCK_DEPTH)}end`);
+    expect(JSON.stringify(parseMarkdown(`${marker.repeat(BLOCK_DEPTH - 1)}**end**`))).toContain('strong');
+  });
+
+  it('keeps emphasis nested past the limit as text', () => {
+    const nested = (levels: number) => paragraph(`${'__a '.repeat(levels)}end${'__'.repeat(levels)}`);
+    expect(inlineDepth(nested(INLINE_DEPTH))).toBe(INLINE_DEPTH);
+    expect(inlineDepth(nested(100))).toBe(INLINE_DEPTH);
+    const rest = 100 - INLINE_DEPTH;
+    expect(JSON.stringify(nested(100))).toContain(`"a ${'__a '.repeat(rest)}end${'__'.repeat(rest)}"`);
+  });
+
+  it('shows the rows of a huge table as text once its area is used up', () => {
+    const width = 1_000;
+    const fitting = TABLE_AREA / width;
+    const lines = Array.from({ length: fitting + 2 }, (_, index) => `|row ${index}|`);
+    const [table, rest, after] = parseMarkdown(['|a'.repeat(width), '|-|', ...lines, '', 'after'].join('\n'));
+    const rows = table?.kind === 'table' ? table.rows : [];
+    expect(rows).toHaveLength(fitting);
+    expect(rows.at(-1)).toHaveLength(width);
+    expect(rest).toEqual({
+      kind: 'paragraph',
+      children: [{ kind: 'text', text: `|row ${fitting}|\n|row ${fitting + 1}|` }],
+    });
+    expect(after?.kind).toBe('paragraph');
+  });
+
+  it.each([
+    ['an asterisk', '*a b* c', 'em(a b) c'],
+    ['an underscore', '_a b_ c', 'em(a b) c'],
+    ['an underscore inside a word', 'snake_case_name', 'snake_case_name'],
+    ['two asterisks', '**a b** c', 'strong(a b) c'],
+    ['two underscores', '__a b__ c', 'strong(a b) c'],
+    ['two tildes', '~~a b~~ c', 'del(a b) c'],
+    ['one backtick', '`a *b*` c', 'code(a *b*) c'],
+    ['two backticks', '`` a ` b `` c', 'code(a ` b) c'],
+    ['three backticks', 'c ```a `` b```', 'c code(a `` b)'],
+    ['a link with a title', '[a *b*](https://a.example "c d")', 'link(https://a.example: a em(b))'],
+    ['an image', '![a](https://a.example/b.png)', 'link(https://a.example/b.png: a)'],
+    ['an address in angle brackets', '<mailto:a@b.example>', 'link(mailto:a@b.example: a@b.example)'],
+    ['a bare address', 'at https://a.example.', 'at link(https://a.example: https://a.example).'],
+    ['an escaped mark', '\\*a\\*', '*a*'],
+    ['a backslash before a line break', 'a\\\nb', 'a break() b'],
+  ])('reads %s', (_, source, expected) => {
+    expect(outline(paragraph(source))).toBe(expected);
+  });
+
+  it('keeps an escaped pipe inside its cell', () => {
+    const [table] = parseMarkdown('a | b\n--|--\nc \\| d | `e`');
+    const rows = table?.kind === 'table' ? table.rows : [];
+    expect(rows.map((row) => row.map(outline))).toEqual([['c | d', 'code(e)']]);
+  });
+
+  it('strips only the closing marks of a heading', () => {
+    expect(parseMarkdown('## C# and F#  ## \n# #\n#')).toEqual([
+      { kind: 'heading', level: 2, children: [{ kind: 'text', text: 'C# and F#' }] },
+      { kind: 'heading', level: 1, children: [{ kind: 'text', text: '#' }] },
+      { kind: 'heading', level: 1, children: [] },
+    ]);
+  });
+
+  it.each([
+    ['spaces', `a${' '.repeat(LONG)}b`],
+    ['spaces in a heading', `# a${' '.repeat(LONG)}b`],
+    ['spaces in a table rule', `a|b\n-${' '.repeat(LONG)}:x`],
+    ['open labels', '['.repeat(LONG)],
+    ['open addresses', '[a](http://'.repeat(LONG / 10)],
+    ['open emphasis', ' *a _b ~~c'.repeat(LONG / 10)],
+    ['open code', '`` ` '.repeat(LONG / 5)],
+  ])(
+    'reads a long run of %s in time',
+    (_, source) => {
+      expect(parseMarkdown(source).length).toBeGreaterThan(0);
+    },
+    GENEROUS,
+  );
 });

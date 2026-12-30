@@ -103,16 +103,15 @@ interface Mark {
   closer: RegExp;
 }
 
-interface Padding {
+interface Area {
   left: number;
 }
 
 export const BLOCK_DEPTH = 32;
 export const INLINE_DEPTH = 16;
-export const SPAN_LIMIT = 5_000;
-export const ADDRESS_LIMIT = 10_000;
-export const PADDING_LIMIT = 100_000;
+export const TABLE_AREA = 1_000_000;
 
+const BLOCK_START = /^ *[-*+_#>`~\d]/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})\s*([^\s`]*)/;
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t](.*))?$/;
 const RULE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
@@ -120,6 +119,7 @@ const QUOTE = /^ {0,3}>[ ]?(.*)$/;
 const ITEM = /^( *)([-*+]|\d{1,9}[.)])(?:[ \t](.*))?$/;
 const TABLE_RULE = /^[ \t]*(?:\|[ \t]*)?:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*(?:\|[ \t]*)?$/;
 const LEADING_BLANKS = /^[ \t]+/;
+const CLOSING_HASHES = /(?<![ \t])(?:[ \t]+#+)?[ \t]*$/;
 
 const STRONG: Mark = { kind: 'strong', sign: '**', closer: /\*\*(?<=\S\*\*)/g };
 const STRONG_LINE: Mark = { kind: 'strong', sign: '__', closer: /__(?<=\S__)(?!\w)/g };
@@ -147,6 +147,11 @@ function link(href: SafeHref, children: Inline[]): LinkNode {
 
 function plain(text: string): TextNode {
   return { kind: 'text', text };
+}
+
+function addressed(address: string, shown: TextNode): Inline {
+  const href = safeHref(address);
+  return href ? link(href, [shown]) : shown;
 }
 
 function seeker(text: string): Seek {
@@ -197,7 +202,7 @@ function codeAt(scan: Scan, start: number): Token {
       starts.pop();
     }
     const close = starts.at(-1);
-    if (close !== undefined && close - start - size <= SPAN_LIMIT) {
+    if (close !== undefined) {
       const code = text.slice(start + size, close);
       return { end: close + size, node: { kind: 'codeSpan', text: code.trim() || code } };
     }
@@ -211,7 +216,7 @@ function targetAt({ text, seek }: Scan, close: number): Target | null {
   }
   const start = close + 2;
   const end = seek(ADDRESS_END, start);
-  if (end === start || end - start > ADDRESS_LIMIT) {
+  if (end === start) {
     return null;
   }
   if (text[end] === ')') {
@@ -222,10 +227,7 @@ function targetAt({ text, seek }: Scan, close: number): Target | null {
     return null;
   }
   const titleEnd = seek(TITLE_END, title + 1);
-  if (text[titleEnd + 1] !== ')' || titleEnd - end > SPAN_LIMIT) {
-    return null;
-  }
-  return { address: text.slice(start, end), end: titleEnd + 2 };
+  return text[titleEnd + 1] === ')' ? { address: text.slice(start, end), end: titleEnd + 2 } : null;
 }
 
 function imageAt(scan: Scan, start: number): Token | null {
@@ -233,19 +235,17 @@ function imageAt(scan: Scan, start: number): Token | null {
     return null;
   }
   const close = scan.seek(LABEL_END, start + 2);
-  const target = close - start <= SPAN_LIMIT ? targetAt(scan, close) : null;
+  const target = targetAt(scan, close);
   if (!target) {
     return null;
   }
-  const href = safeHref(target.address);
   const shown = plain(scan.text.slice(start + 2, close) || target.address);
-  return { end: target.end, node: href ? link(href, [shown]) : shown };
+  return { end: target.end, node: addressed(target.address, shown) };
 }
 
 function linkAt(scan: Scan, start: number): Token | null {
   const close = scan.seek(LABEL_END, start + 1);
-  const labelled = close > start + 1 && close - start <= SPAN_LIMIT;
-  const target = labelled ? targetAt(scan, close) : null;
+  const target = close > start + 1 ? targetAt(scan, close) : null;
   if (!target) {
     return null;
   }
@@ -260,14 +260,11 @@ function autoAt({ text, seek }: Scan, start: number): Token | null {
     return null;
   }
   const end = seek(AUTO_END, start + 1);
-  const length = end - start - 1;
-  if (text[end] !== '>' || length === scheme.length || length > ADDRESS_LIMIT) {
+  if (text[end] !== '>' || end === start + 1 + scheme.length) {
     return null;
   }
   const address = text.slice(start + 1, end);
-  const href = safeHref(address);
-  const shown = plain(address.replace(/^mailto:/, ''));
-  return { end: end + 1, node: href ? link(href, [shown]) : shown };
+  return { end: end + 1, node: addressed(address, plain(address.replace(/^mailto:/, ''))) };
 }
 
 function bareAt({ text, seek }: Scan, start: number): Token | null {
@@ -276,9 +273,6 @@ function bareAt({ text, seek }: Scan, start: number): Token | null {
     return null;
   }
   let end = seek(BARE_END, start);
-  if (end - start > ADDRESS_LIMIT) {
-    return { end, node: null };
-  }
   while (BARE_TRAIL.includes(text.charAt(end - 1))) {
     end -= 1;
   }
@@ -286,9 +280,7 @@ function bareAt({ text, seek }: Scan, start: number): Token | null {
     return null;
   }
   const address = text.slice(start, end);
-  const href = safeHref(address);
-  const shown = plain(address);
-  return { end, node: href ? link(href, [shown]) : shown };
+  return { end, node: addressed(address, plain(address)) };
 }
 
 function markAt(scan: Scan, start: number, { kind, sign, closer }: Mark): Token | null {
@@ -302,9 +294,9 @@ function markAt(scan: Scan, start: number, { kind, sign, closer }: Mark): Token 
     return null;
   }
   const near = seek(closer, first + 1);
-  const far = near === first + 1 ? seek(closer, first + 2) : near;
-  const close = far < text.length && far - first <= SPAN_LIMIT ? far : near;
-  if (close === text.length || close - first > SPAN_LIMIT) {
+  const far = seek(closer, first + 2);
+  const close = far < text.length ? far : near;
+  if (close === text.length) {
     return null;
   }
   const children = inline(text.slice(first, close), scan.depth + 1);
@@ -381,34 +373,13 @@ function inline(text: string, depth: number): Inline[] {
   return out;
 }
 
-function beforeBlanks(text: string, from: number): number {
-  let end = from;
-  while (text[end - 1] === ' ' || text[end - 1] === '\t') {
-    end -= 1;
-  }
-  return end;
-}
-
 function headingText(raw: string): string {
-  const text = raw.replace(LEADING_BLANKS, '');
-  const end = beforeBlanks(text, text.length);
-  let hashes = end;
-  while (text[hashes - 1] === '#') {
-    hashes -= 1;
-  }
-  const gap = beforeBlanks(text, hashes);
-  return text.slice(0, hashes < end && gap < hashes ? gap : end);
+  return raw.replace(LEADING_BLANKS, '').replace(CLOSING_HASHES, '');
 }
 
-function row(line: string, width: number, padding: Padding): Inline[][] {
-  const out = cells(line)
-    .slice(0, width)
-    .map((cell) => inline(cell, 0));
-  while (out.length < width && padding.left > 0) {
-    out.push([]);
-    padding.left -= 1;
-  }
-  return out;
+function verbatim(lines: string[]): Block[] {
+  const text = lines.join('\n').trim();
+  return text === '' ? [] : [{ kind: 'paragraph', children: [plain(text)] }];
 }
 
 function leading(line: string): number {
@@ -416,7 +387,10 @@ function leading(line: string): number {
 }
 
 function startsBlock(line: string): boolean {
-  return FENCE.test(line) || HEADING.test(line) || RULE.test(line) || QUOTE.test(line) || ITEM.test(line);
+  return (
+    BLOCK_START.test(line) &&
+    (FENCE.test(line) || HEADING.test(line) || RULE.test(line) || QUOTE.test(line) || ITEM.test(line))
+  );
 }
 
 function cells(line: string): string[] {
@@ -435,7 +409,7 @@ function closes(line: string, marker: string): boolean {
   return trimmed.length >= marker.length && trimmed === marker.charAt(0).repeat(trimmed.length);
 }
 
-function listAt(lines: string[], start: number, depth: number, padding: Padding): [Block, number] {
+function listAt(lines: string[], start: number, depth: number, area: Area): [Block, number] {
   const at = (index: number) => lines[index] ?? '';
   const first = ITEM.exec(at(start));
   const indent = first?.[1]?.length ?? 0;
@@ -485,16 +459,15 @@ function listAt(lines: string[], start: number, depth: number, padding: Padding)
       kind: 'list',
       ordered,
       start: ordered ? Number.parseInt(marker, 10) : 1,
-      items: items.map((item) => blocks(item, depth + 1, padding)),
+      items: items.map((item) => blocks(item, depth + 1, area)),
     },
     i,
   ];
 }
 
-function blocks(lines: string[], depth: number, padding: Padding): Block[] {
+function blocks(lines: string[], depth: number, area: Area): Block[] {
   if (depth === BLOCK_DEPTH) {
-    const text = lines.join('\n').trim();
-    return text === '' ? [] : [{ kind: 'paragraph', children: [plain(text)] }];
+    return verbatim(lines);
   }
   const at = (index: number) => lines[index] ?? '';
   const out: Block[] = [];
@@ -537,11 +510,11 @@ function blocks(lines: string[], depth: number, padding: Padding): Block[] {
         body.push(QUOTE.exec(at(i))?.[1] ?? at(i));
         i += 1;
       }
-      out.push({ kind: 'quote', blocks: blocks(body, depth + 1, padding) });
+      out.push({ kind: 'quote', blocks: blocks(body, depth + 1, area) });
       continue;
     }
     if (ITEM.test(line)) {
-      const [list, next] = listAt(lines, i, depth, padding);
+      const [list, next] = listAt(lines, i, depth, area);
       out.push(list);
       i = next;
       continue;
@@ -550,9 +523,16 @@ function blocks(lines: string[], depth: number, padding: Padding): Block[] {
     if (line.includes('|') && rule?.includes('-') && TABLE_RULE.test(rule)) {
       const head = cells(line);
       const rows: Inline[][][] = [];
+      const rest: string[] = [];
       i += 2;
       while (i < lines.length && at(i).trim() !== '' && at(i).includes('|')) {
-        rows.push(row(at(i), head.length, padding));
+        if (rest.length === 0 && area.left >= head.length) {
+          const row = cells(at(i));
+          rows.push(head.map((_, column) => inline(row[column] ?? '', 0)));
+          area.left -= head.length;
+        } else {
+          rest.push(at(i));
+        }
         i += 1;
       }
       out.push({
@@ -560,6 +540,7 @@ function blocks(lines: string[], depth: number, padding: Padding): Block[] {
         head: head.map((cell) => inline(cell, 0)),
         rows,
       });
+      out.push(...verbatim(rest));
       continue;
     }
     const text = [line.trim()];
@@ -578,7 +559,7 @@ export function parseMarkdown(source: string): Block[] {
     .replace(/\r\n?/g, '\n')
     .split('\n')
     .map((line) => line.replace(/^\t+/, (tabs) => '    '.repeat(tabs.length)));
-  return blocks(lines, 0, { left: PADDING_LIMIT });
+  return blocks(lines, 0, { left: TABLE_AREA });
 }
 
 export function safeHref(url: string): SafeHref | null {

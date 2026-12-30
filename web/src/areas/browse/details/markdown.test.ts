@@ -1,14 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ADDRESS_LIMIT,
   BLOCK_DEPTH,
   type Block,
   INLINE_DEPTH,
   type Inline,
-  PADDING_LIMIT,
   parseMarkdown,
-  SPAN_LIMIT,
   safeHref,
+  TABLE_AREA,
 } from './markdown';
 
 const LONG = 200_000;
@@ -28,6 +26,25 @@ function blockDepth(blocks: Block[]): number {
       return block.kind === 'list' ? 1 + Math.max(...block.items.map(blockDepth)) : 0;
     }),
   );
+}
+
+function outline(nodes: Inline[]): string {
+  return nodes
+    .map((node) => {
+      switch (node.kind) {
+        case 'text':
+          return node.text;
+        case 'codeSpan':
+          return `code(${node.text})`;
+        case 'link':
+          return `link(${node.href}: ${outline(node.children)})`;
+        case 'break':
+          return ' break() ';
+        default:
+          return `${node.kind}(${outline(node.children)})`;
+      }
+    })
+    .join('');
 }
 
 function paragraph(source: string): Inline[] {
@@ -114,28 +131,45 @@ describe('the Markdown parser', () => {
     expect(JSON.stringify(nested(100))).toContain(`"a ${'__a '.repeat(rest)}end${'__'.repeat(rest)}"`);
   });
 
-  it('keeps markup longer than the limits as text', () => {
-    const words = (length: number) => 'a'.repeat(length);
-    const address = (length: number) => `https://${words(length - 'https://'.length)}`;
-    expect(paragraph(`**${words(SPAN_LIMIT)}**`)[0]?.kind).toBe('strong');
-    expect(paragraph(`**${words(SPAN_LIMIT + 1)}**`)).toEqual([
-      { kind: 'text', text: `**${words(SPAN_LIMIT + 1)}**` },
-    ]);
-    expect(paragraph(address(ADDRESS_LIMIT))[0]?.kind).toBe('link');
-    expect(paragraph(address(ADDRESS_LIMIT + 1))).toEqual([
-      { kind: 'text', text: address(ADDRESS_LIMIT + 1) },
-    ]);
+  it('shows the rows of a huge table as text once its area is used up', () => {
+    const width = 1_000;
+    const fitting = TABLE_AREA / width;
+    const lines = Array.from({ length: fitting + 2 }, (_, index) => `|row ${index}|`);
+    const [table, rest, after] = parseMarkdown(['|a'.repeat(width), '|-|', ...lines, '', 'after'].join('\n'));
+    const rows = table?.kind === 'table' ? table.rows : [];
+    expect(rows).toHaveLength(fitting);
+    expect(rows.at(-1)).toHaveLength(width);
+    expect(rest).toEqual({
+      kind: 'paragraph',
+      children: [{ kind: 'text', text: `|row ${fitting}|\n|row ${fitting + 1}|` }],
+    });
+    expect(after?.kind).toBe('paragraph');
   });
 
-  it('stops filling the missing cells of a huge table', () => {
-    const width = 1_000;
-    const source = ['|a'.repeat(width), '|-|', ...Array.from({ length: width }, () => '|b|')].join('\n');
-    const [table] = parseMarkdown(source);
+  it.each([
+    ['an asterisk', '*a b* c', 'em(a b) c'],
+    ['an underscore', '_a b_ c', 'em(a b) c'],
+    ['an underscore inside a word', 'snake_case_name', 'snake_case_name'],
+    ['two asterisks', '**a b** c', 'strong(a b) c'],
+    ['two underscores', '__a b__ c', 'strong(a b) c'],
+    ['two tildes', '~~a b~~ c', 'del(a b) c'],
+    ['one backtick', '`a *b*` c', 'code(a *b*) c'],
+    ['two backticks', '`` a ` b `` c', 'code(a ` b) c'],
+    ['three backticks', 'c ```a `` b```', 'c code(a `` b)'],
+    ['a link with a title', '[a *b*](https://a.example "c d")', 'link(https://a.example: a em(b))'],
+    ['an image', '![a](https://a.example/b.png)', 'link(https://a.example/b.png: a)'],
+    ['an address in angle brackets', '<mailto:a@b.example>', 'link(mailto:a@b.example: a@b.example)'],
+    ['a bare address', 'at https://a.example.', 'at link(https://a.example: https://a.example).'],
+    ['an escaped mark', '\\*a\\*', '*a*'],
+    ['a backslash before a line break', 'a\\\nb', 'a break() b'],
+  ])('reads %s', (_, source, expected) => {
+    expect(outline(paragraph(source))).toBe(expected);
+  });
+
+  it('keeps an escaped pipe inside its cell', () => {
+    const [table] = parseMarkdown('a | b\n--|--\nc \\| d | `e`');
     const rows = table?.kind === 'table' ? table.rows : [];
-    expect(rows).toHaveLength(width);
-    expect(rows[0]).toHaveLength(width);
-    expect(rows.at(-1)).toEqual([[{ kind: 'text', text: 'b' }]]);
-    expect(rows.flat().length).toBe(PADDING_LIMIT + width);
+    expect(rows.map((row) => row.map(outline))).toEqual([['c | d', 'code(e)']]);
   });
 
   it('strips only the closing marks of a heading', () => {
