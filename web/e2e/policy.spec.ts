@@ -2,6 +2,7 @@ import { generateKeyPairSync } from 'node:crypto';
 import { createServer } from 'node:http';
 import { npmTarball, zip } from './content';
 import { expect, test } from './fixtures';
+import { shootWhenAsked } from './rules';
 import { expectClosed, expectNoTiles, pick, signInWithout } from './security-areas';
 import { AdminApi, basic, choose, signInAs, toast } from './security-support';
 
@@ -138,8 +139,10 @@ test('a content policy is written, asks before it blocks, is changed and deleted
   expect(created.vulnerabilities).toMatchObject({ mode: 'block', severity: 'high' });
 
   await page.goto('/admin/security/policies');
+  await shootWhenAsked(page, 'policies', page.getByRole('button', { name: 'Open e2e-gate' }));
   await page.getByRole('button', { name: 'Open e2e-gate' }).click();
   await expect(page).toHaveURL(/\/admin\/security\/policies\/e2e-gate$/);
+  await shootWhenAsked(page, 'policy-edit', page.getByRole('textbox', { name: 'Notes' }));
   await choose(page, 'Severity threshold', 'Critical');
   await page.getByRole('textbox', { name: 'Notes' }).fill('critical only');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -174,6 +177,7 @@ test('an exception is added to a policy and revoked', async ({ page, request, se
   await expect(row).toContainText('e2e-excepted');
   await expect(row).toContainText('Vulnerability');
   await expect(row).toContainText('not reachable from our code');
+  await shootWhenAsked(page, 'policy-exceptions', row);
   expect(await admin.get<SavedException[]>(EXCEPTIONS)).toMatchObject([
     {
       policy: 'e2e-excepted',
@@ -202,6 +206,7 @@ test('a release cooldown is set and lists the version it holds back', async ({ p
     });
     await signInAs(page, 'admin', server.adminPassword);
     await page.goto('/admin/security/policies/create');
+    await shootWhenAsked(page, 'policy-create', page.getByRole('textbox', { name: /^Name/ }));
     await page.getByRole('textbox', { name: /^Name/ }).fill('e2e-fresh');
     await pick(page, page.getByRole('combobox', { name: 'Mode', exact: true }).nth(3), 'Block');
     await page.getByRole('spinbutton', { name: /^Minimum age in days/ }).fill('14');
@@ -243,6 +248,7 @@ test('a release cooldown is set and lists the version it holds back', async ({ p
     await expect(row).toContainText('e2e-cooled');
     await expect(row).toContainText('2.0.0');
     await expect(row).toContainText('Blocked');
+    await shootWhenAsked(page, 'cooldown', row);
   } finally {
     await upstream.close();
   }
@@ -268,6 +274,7 @@ test('a trusted key is added and kept while a policy uses it', async ({ page, re
   const row = page.getByRole('row').filter({ hasText: 'e2e-release' });
   await expect(row).toContainText(key?.algorithm ?? 'no algorithm');
   await expect(row).toContainText(key?.fingerprint ?? 'no fingerprint');
+  await shootWhenAsked(page, 'trusted-keys', row);
 
   await admin.send('POST', POLICIES, {
     name: 'e2e-signed',
@@ -309,6 +316,7 @@ test('vulnerability data is imported from an archive', async ({ page, server }) 
   const row = page.getByRole('row').filter({ hasText: 'npm' });
   await expect(row).toContainText('0 days old');
   await expect(page.getByText('No vulnerability data imported yet')).toHaveCount(0);
+  await shootWhenAsked(page, 'vulnerability-data', row);
 });
 
 test('a user without policy rights sees no policy tiles and opens none of the pages', async ({

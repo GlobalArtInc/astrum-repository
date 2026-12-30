@@ -20,6 +20,7 @@ async function signInAsAdmin(page: Page, password: string) {
 
 async function openOperation(page: Page, tag: string, path: string) {
   await page.getByPlaceholder('Filter by tag').fill(tag);
+  await expect(page.locator('.swagger-ui .operations-virtual__list')).toHaveCount(0);
   const summary = page.locator(`.opblock-summary-path[data-path="${path}"]`).first();
   await summary.click();
   await page.getByRole('button', { name: 'Try it out' }).click();

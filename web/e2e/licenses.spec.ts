@@ -1,5 +1,6 @@
 import { call, ensure, hosted, npmTarball } from './content';
 import { expect, type Server, test } from './fixtures';
+import { shootWhenAsked } from './rules';
 import { expectClosed, expectNoTiles, pick, signInWithout } from './security-areas';
 import { AdminApi, signInAs, toast } from './security-support';
 
@@ -63,6 +64,7 @@ test('licences are listed and judged again when the licence policy changes', asy
   await expect(row).toContainText('MIT');
   await expect(row).toContainText('SPDX');
   await expect(row).toContainText('Pass');
+  await shootWhenAsked(page, 'licenses', row);
   const filter = page.getByRole('textbox', { name: 'Licence', exact: true });
   await filter.fill('Apache-2.0');
   await expect(page.getByText('No licences match')).toBeVisible();

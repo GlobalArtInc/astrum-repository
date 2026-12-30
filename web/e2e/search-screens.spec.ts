@@ -57,10 +57,11 @@ for (const size of SIZES) {
       await shoot(page, `criteria-components-${suffix}`);
 
       await page.goto('/browse/search-npm');
+      await expect(page.getByRole('tree')).toBeVisible();
       await page.keyboard.press('Control+k');
       await page.getByRole('combobox', { name: 'Search components' }).fill('astrum');
       await expect(page.getByRole('group', { name: 'Components' })).toBeVisible();
-      await shoot(page, `search-panel-${suffix}`);
+      await shoot(page, `search-panel-results-${suffix}`);
       await page.keyboard.press('Escape');
 
       await page.goto('/upload');

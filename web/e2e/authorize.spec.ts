@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, signIn, test } from './fixtures';
+import { shootWhenAsked } from './rules';
 import { signInAs } from './security-support';
 
 const CALLBACK = 'http://127.0.0.1:53682/callback';
@@ -85,6 +86,7 @@ test('a visitor signs in, returns to the request and refuses it', async ({ page,
   );
   await expect(page.getByText(/^It can look around/)).toBeVisible();
   await expect(page.getByRole('checkbox', { name: /Allow changes as well/ })).not.toBeChecked();
+  await shootWhenAsked(page, 'authorize', page.getByRole('button', { name: 'Deny' }));
   await page.getByRole('button', { name: 'Deny' }).click();
   const answer = await returned(page);
   expect(answer.get('error')).toBe('access_denied');

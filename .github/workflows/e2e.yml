@@ -19,6 +19,11 @@ on:
   schedule:
     - cron: "41 2 * * *"
   workflow_dispatch:
+    inputs:
+      screens:
+        description: Take screenshots of every screen
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -37,7 +42,7 @@ jobs:
   e2e:
     name: playwright
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: ${{ inputs.screens && 70 || 45 }}
 
     services:
       postgres:
@@ -120,9 +125,22 @@ jobs:
         env:
           ASTRUM_WEB_DIR: ${{ github.workspace }}/web/dist
           ASTRUM_E2E_DATABASE_URL: postgres://postgres:astrum@127.0.0.1:5432/postgres
+          SCREENS: ${{ inputs.screens }}
         run: |
+          if [ "$SCREENS" = "true" ]; then
+            export ASTRUM_SHOTS_DIR="$GITHUB_WORKSPACE/e2e-screens"
+          fi
           test -x "$ASTRUM_E2E_CHROMIUM"
           corepack pnpm e2e
+
+      - name: Upload the screens
+        if: always() && inputs.screens
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: e2e-screens
+          path: e2e-screens
+          retention-days: 14
+          if-no-files-found: error
 
       - name: Upload the results
         if: failure()
