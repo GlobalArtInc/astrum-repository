@@ -64,7 +64,10 @@ function playwright(args, options) {
 }
 
 function check(entries) {
-  const listing = playwright(['--list', '--reporter=json'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const listing = playwright(['--list', '--reporter=json'], {
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
   if (listing.status !== 0) {
     console.error(listing.stdout, listing.stderr);
     return 1;

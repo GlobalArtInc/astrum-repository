@@ -47,7 +47,12 @@ jobs:
         run: corepack pnpm install --frozen-lockfile
 
       - name: Lint
-        run: corepack pnpm lint
+        run: |
+          status=0
+          corepack pnpm exec biome check . || status=1
+          corepack pnpm exec eslint src || status=1
+          node scripts/forbidden.mjs || status=1
+          exit "$status"
 
       - name: Typecheck
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}

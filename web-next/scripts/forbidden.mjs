@@ -6,7 +6,10 @@ const ALLOWED = 'src/shell/branding.ts';
 const SOURCES = /\.(ts|html|css)$/;
 const RULES = [
   { name: '::ng-deep', pattern: /::ng-deep/ },
-  { name: '[innerHTML]', pattern: /\[(inner|outer)html\]|bind-(inner|outer)html|(inner|outer)html=["']\{\{/i },
+  {
+    name: '[innerHTML]',
+    pattern: /\[(inner|outer)html\]|bind-(inner|outer)html|(inner|outer)html=["']\{\{/i,
+  },
   { name: 'bypassSecurityTrust', pattern: /bypassSecurityTrust/ },
 ];
 
