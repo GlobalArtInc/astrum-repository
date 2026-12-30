@@ -1,0 +1,2 @@
+licences are listed and judged again when the licence policy changes
+a user without administration rights sees no licences tile and cannot open the page

@@ -1,0 +1,2 @@
+a required second factor warns during the grace period and then limits the session
+a user without administration rights sees no two-factor tile and cannot open the page

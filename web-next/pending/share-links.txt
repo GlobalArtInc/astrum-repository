@@ -1,0 +1,2 @@
+a share link opens without signing in until it is revoked
+share links are not offered without the right and not opened without signing in
