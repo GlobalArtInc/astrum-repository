@@ -40,7 +40,7 @@ for (const size of SIZES) {
       await signIn(page, server.adminPassword);
       await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
       await expect(page.getByRole('region', { name: 'Most downloaded' })).toBeVisible();
-      await shoot(page, `dashboard-${suffix}`);
+      await shoot(page, `dashboard-seeded-${suffix}`);
 
       await page.goto('/browse');
       await expect(page.getByRole('heading', { level: 1, name: 'Repositories' })).toBeVisible();

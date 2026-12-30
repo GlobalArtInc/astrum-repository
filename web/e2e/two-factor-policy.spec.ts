@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, signIn, test } from './fixtures';
+import { shootWhenAsked } from './rules';
 import { expectClosed, expectNoTiles, signInWithout } from './security-areas';
 import { AdminApi, signInAs, signOut, stranger, toast } from './security-support';
 
@@ -43,6 +44,7 @@ test('a required second factor warns during the grace period and then limits the
     required: { everyone: false, administrators: false, roles: ['e2e-staff'] },
     graceDays: 7,
   });
+  await shootWhenAsked(page, 'two-factor-policy', page.getByRole('button', { name: 'Roles', exact: true }));
 
   const worker = await stranger(browser, server.url);
   await signInAs(worker.page, 'e2e-worker', PASSWORD);

@@ -66,6 +66,11 @@ function feature(id: string, label: string): Buffer {
 }
 
 async function rawSite(server: Server, name: string) {
+  const existing = await call(server, 'GET', `/service/rest/v1/repositories/${name}`);
+  if (existing.status !== 404) {
+    await expectOk(existing, `read ${name}`);
+    return;
+  }
   await expectOk(
     await call(server, 'POST', '/service/rest/v1/repositories/raw/hosted', {
       name,

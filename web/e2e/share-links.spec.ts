@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures';
+import { shootWhenAsked } from './rules';
 import { signInWithout } from './security-areas';
 import { AdminApi, signInAs, stranger, toast } from './security-support';
 
@@ -39,6 +40,7 @@ test('a share link opens without signing in until it is revoked', async ({
   await expect(row).toContainText('e2e-shared');
   await expect(row).toContainText('for the auditor');
   await expect(row).toContainText('Active');
+  await shootWhenAsked(page, 'share-links', row);
   await row.getByRole('button', { name: 'Revoke the link to /docs/report.txt' }).click();
   const confirm = page.getByRole('alertdialog', { name: 'Revoke this share link?' });
   await confirm.getByRole('button', { name: 'Revoke' }).click();

@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto';
 import type { CDPSession, Page } from '@playwright/test';
 import { expect, signIn, test } from './fixtures';
+import { shootWhenAsked } from './rules';
 import { AdminApi, signInAs, signOut } from './security-support';
 
 const PASSWORD = 'passkey-e2e-password';
@@ -80,6 +81,7 @@ test('a passkey is added, used at sign-in, renamed and removed', async ({ page, 
   await codes.getByRole('checkbox', { name: 'I saved these codes' }).click();
   await codes.getByRole('button', { name: 'Done' }).click();
   await expect(page.getByText('Laptop', { exact: true })).toBeVisible();
+  await shootWhenAsked(page, 'user-security', page.getByText('Laptop', { exact: true }));
 
   await signOut(page);
   await page.goto(`${local}/login`);

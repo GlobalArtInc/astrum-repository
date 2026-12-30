@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 export interface ScreenRules {
   minTextSize: number;
@@ -137,5 +137,12 @@ export async function captureScreen(page: Page, name: string, rules: ScreenRules
   }
   if (before) {
     await page.setViewportSize(before);
+  }
+}
+
+export async function shootWhenAsked(page: Page, name: string, ready: Locator): Promise<void> {
+  if (process.env.ASTRUM_SHOTS_DIR) {
+    await expect(ready).toBeVisible();
+    await captureScreen(page, name, SCREEN_RULES);
   }
 }

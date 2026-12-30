@@ -160,7 +160,7 @@ for (const size of SIZES) {
       await shoot(page, `ssrf-${tag}`, 'SSRF protection');
 
       await page.goto('/settings');
-      await shoot(page, `settings-${tag}`, 'Settings');
+      await shoot(page, `settings-seeded-${tag}`, 'Settings');
       await page.goto('/user/account');
       await shoot(page, `account-${tag}`, 'My Account');
       await page.goto('/user/access-tokens');
