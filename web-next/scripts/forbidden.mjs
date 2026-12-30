@@ -11,6 +11,9 @@ const RULES = [
     pattern: /\[(inner|outer)html\]|bind-(inner|outer)html|(inner|outer)html=["']\{\{/i,
   },
   { name: 'bypassSecurityTrust', pattern: /bypassSecurityTrust/ },
+  { name: 'assigning HTML to the DOM', pattern: /\.(inner|outer)HTML\s*(\+|\|\||&&|\?\?)?=(?!=)/ },
+  { name: 'insertAdjacentHTML', pattern: /insertAdjacentHTML/ },
+  { name: 'document.write', pattern: /\bdocument\.write(ln)?\b/ },
 ];
 
 export function violations(root) {

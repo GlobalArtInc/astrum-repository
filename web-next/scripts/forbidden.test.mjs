@@ -36,10 +36,33 @@ test('reports every forbidden construct outside the branding file', () => {
   }
 });
 
+test('reports writing HTML straight into the DOM', () => {
+  const root = site({
+    'src/a.ts': 'element.innerHTML = value;',
+    'src/b.ts': 'element.outerHTML += value;',
+    'src/c.ts': "element.insertAdjacentHTML('beforeend', value);",
+    'src/d.ts': 'document.write(value);',
+  });
+  try {
+    assert.deepEqual(
+      violations(root).map((line) => line.split(' is ')[0]),
+      [
+        'src/a.ts:1: assigning HTML to the DOM',
+        'src/b.ts:1: assigning HTML to the DOM',
+        'src/c.ts:1: insertAdjacentHTML',
+        'src/d.ts:1: document.write',
+      ],
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('allows the branding file and reading innerHTML from the DOM', () => {
   const root = site({
     'src/shell/branding.ts': 'template: `<div [innerHTML]="html()"></div>`; bypassSecurityTrustHtml(x);',
     'src/shell/sanitize.ts': 'return root.innerHTML;',
+    'src/e.ts': 'return element.innerHTML === value;',
   });
   try {
     assert.deepEqual(violations(root), []);

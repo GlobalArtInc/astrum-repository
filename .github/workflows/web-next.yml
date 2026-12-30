@@ -6,6 +6,7 @@ on:
     paths:
       - "web-next/**"
       - "web/e2e/**"
+      - "web/public/**"
       - "web/src/**"
       - "tools/i18n/**"
       - ".github/workflows/web-next.yml"
@@ -53,6 +54,14 @@ jobs:
           corepack pnpm exec eslint src || status=1
           node scripts/forbidden.mjs || status=1
           exit "$status"
+
+      - name: Check the files shared with web
+        if: ${{ !cancelled() }}
+        run: node scripts/shared.mjs --check
+
+      - name: Check the dictionaries
+        if: ${{ !cancelled() }}
+        run: node ../web/scripts/i18n-check.mjs
 
       - name: Typecheck
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
