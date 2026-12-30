@@ -82,17 +82,23 @@ test('the lazy route and the fonts come from /assets/ and are immutable', async 
   const lazy = () =>
     responses.filter((response) => response.url().endsWith('.js') && !initial.has(response.url()));
   await expect.poll(() => lazy().length, { message: 'a lazy chunk' }).toBeGreaterThan(0);
-  const fonts = () => responses.filter((response) => response.url().endsWith('.woff2'));
-  await expect.poll(() => fonts().length, { message: 'a font' }).toBeGreaterThan(0);
-  await page.evaluate(() => window.document.fonts.ready);
+  const loadedFonts = () =>
+    page.evaluate(() =>
+      Array.from(window.document.fonts)
+        .filter((font) => font.status === 'loaded')
+        .map((font) => `${font.family.replaceAll('"', '')} ${font.weight}`),
+    );
+  await expect
+    .poll(loadedFonts)
+    .toEqual(expect.arrayContaining(['IBM Plex Sans 400', 'IBM Plex Sans 500', 'IBM Plex Mono 400']));
 
   const hashed = responses.filter((response) => /\.(js|css|woff2)$/.test(response.url()));
+  expect(hashed.filter((response) => response.url().endsWith('.woff2'))).not.toEqual([]);
   for (const response of hashed.filter((found) => !found.url().endsWith('/theme.js'))) {
     expect(new URL(response.url()).pathname, response.url()).toMatch(/^\/assets\//);
     expect(response.status(), response.url()).toBe(200);
     expect(response.headers()['cache-control'], response.url()).toBe(IMMUTABLE);
   }
-  expect(await page.evaluate(() => window.document.fonts.check('14px "IBM Plex Sans"'))).toBe(true);
 });
 
 test('a missing asset answers 404', async ({ request }) => {
