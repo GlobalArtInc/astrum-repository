@@ -1,0 +1,8 @@
+a content selector is written, previewed and kept while privileges use it
+privileges of every type are created step by step
+a role holds privileges and a nested role
+a user gets roles and a new password and signs in with it
+anonymous access is seen from a private browser context
+realms are reordered with buttons and by dragging
+SSRF lists are validated before they are saved
+a user without administration rights sees only what their roles allow

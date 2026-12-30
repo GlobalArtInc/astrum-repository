@@ -1,0 +1,47 @@
+{
+  "name": "@globalart/astrum-web-next",
+  "version": "3.2.1",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.30.1",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "ng build && node scripts/assemble.mjs",
+    "lint": "biome check . && eslint src && node scripts/forbidden.mjs",
+    "format": "biome check --write .",
+    "typecheck": "ngc -p tsconfig.app.json --noEmit && tsc -p tsconfig.spec.json --noEmit && tsc -p tsconfig.node.json --noEmit",
+    "test": "ng test --watch=false && node --test \"scripts/*.test.mjs\"",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@angular/cdk": "^21.2.14",
+    "@angular/common": "~21.2.28",
+    "@angular/compiler": "~21.2.28",
+    "@angular/core": "~21.2.28",
+    "@angular/forms": "~21.2.28",
+    "@angular/platform-browser": "~21.2.28",
+    "@angular/router": "~21.2.28",
+    "@fontsource/ibm-plex-mono": "6.0.1",
+    "@fontsource/ibm-plex-sans": "6.0.1",
+    "@globalart/phoenix-ui": "0.7.0",
+    "lucide-angular": "1.0.0",
+    "rxjs": "7.8.2",
+    "tslib": "2.9.1"
+  },
+  "devDependencies": {
+    "@angular/build": "~21.2.34",
+    "@angular/cli": "~21.2.34",
+    "@angular/compiler-cli": "~21.2.28",
+    "@biomejs/biome": "2.6.11",
+    "@playwright/test": "1.66.1",
+    "@types/node": "26.6.12",
+    "angular-eslint": "21.4.0",
+    "eslint": "10.17.0",
+    "jsdom": "31.3.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "8.79.0",
+    "vitest": "4.1.12"
+  }
+}

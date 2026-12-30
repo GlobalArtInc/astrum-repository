@@ -1,0 +1,10 @@
+logs list, view, mark and download
+pages load without failing requests, console errors or a telemetry script
+logging levels are created, changed and removed
+system information shows the server
+a failing check lights the bell and opens Metric Health
+a support ZIP is created and downloaded
+screenshots support screens at 1440 in dark
+screenshots support screens at 1440 in light
+screenshots support screens at 390 in dark
+screenshots support screens at 390 in light

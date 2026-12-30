@@ -1,0 +1,3 @@
+a file blob store is created, changed and deleted
+a store in use cannot be deleted
+a group store keeps its members in order and refuses to lose blobs

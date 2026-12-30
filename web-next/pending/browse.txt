@@ -1,0 +1,6 @@
+the repository list filters by format, type, status and name
+the tree navigates with the keyboard and opens deep links
+a file shows its details and how to fetch it
+folders, components and files are deleted after a confirmation
+someone who only sees a group browses its members through it
+a phone stacks the tree and the details

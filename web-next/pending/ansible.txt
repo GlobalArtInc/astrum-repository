@@ -1,0 +1,3 @@
+an Ansible collection goes up through the upload page and shows in browse with its usage
+an Ansible proxy and an Ansible group are made through the form
+ansible screens

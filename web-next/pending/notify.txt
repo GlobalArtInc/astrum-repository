@@ -1,0 +1,7 @@
+notification channels are added, tested, delivered to and removed
+capabilities set the base URL, the title and the branding
+the nodes page shows this node
+screenshots notification, capability and node screens at 1440 in dark
+screenshots notification, capability and node screens at 1440 in light
+screenshots notification, capability and node screens at 390 in dark
+screenshots notification, capability and node screens at 390 in light

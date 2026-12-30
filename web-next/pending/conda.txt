@@ -1,0 +1,3 @@
+a conda hosted repository is made through the form, takes an upload and shows its usage
+a conda proxy is made through the form
+conda screens

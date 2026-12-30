@@ -1,0 +1,2 @@
+an address added to the content list is saved and read back
+a management list without the address in use is refused with a message

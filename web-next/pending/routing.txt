@@ -1,0 +1,5 @@
+creates, tests, assigns and previews a routing rule
+screenshots routing rule screens at 1440 in dark
+screenshots routing rule screens at 1440 in light
+screenshots routing rule screens at 390 in dark
+screenshots routing rule screens at 390 in light

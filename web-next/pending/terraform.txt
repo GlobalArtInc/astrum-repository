@@ -1,0 +1,1 @@
+a terraform repository takes its registry host from the form and shows module usage

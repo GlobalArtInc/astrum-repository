@@ -1,0 +1,4 @@
+a hosted yum repository is made through the form with its repodata settings
+a package goes up through the upload page and shows in browse with its usage
+the criteria search finds packages by their architecture
+yum screens

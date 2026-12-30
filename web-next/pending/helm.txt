@@ -1,0 +1,4 @@
+helm repositories are made through the forms and serve one index
+a chart goes up through the upload page and shows in browse with its usage
+the criteria search finds charts by their metadata
+helm screens

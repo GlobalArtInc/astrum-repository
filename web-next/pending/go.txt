@@ -1,0 +1,3 @@
+a Go module goes up through the upload page and shows in browse with its usage
+a Go proxy is made through the form
+go screens

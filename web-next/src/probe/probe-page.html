@@ -1,0 +1,37 @@
+<main class="probe">
+  <h1>Component probe</h1>
+
+  <section aria-label="Select">
+    <phx-select label="Fruit" placeholder="Choose a fruit" [options]="fruits" [(value)]="fruit" />
+    <p>Selected fruit: <code>{{ fruit() ?? 'none' }}</code></p>
+  </section>
+
+  <section aria-label="Dialog">
+    <button phxButton type="button" (click)="openModal(counter)">Open dialog</button>
+    <p>Dialog result: <code>{{ modalResult() }}</code></p>
+    <p>Counted: <code>{{ count() }}</code></p>
+    <ng-template #counter let-ref="ref">
+      <p>Count: {{ count() }}</p>
+      <button phxButton type="button" (click)="increment()">Add one</button>
+      <button phxButton="primary" type="button" (click)="ref.close('done')">Done</button>
+    </ng-template>
+  </section>
+
+  <section aria-label="Confirm">
+    <button phxButton type="button" (click)="askToConfirm()">Ask to confirm</button>
+    <p>Confirm result: <code>{{ confirmResult() }}</code></p>
+  </section>
+
+  <section aria-label="Toast">
+    <button phxButton type="button" (click)="showToast()">Show toast</button>
+    <button phxButton type="button" [disabled]="!toast()" (click)="updateToast()">Update toast</button>
+    <button phxButton type="button" (click)="showShortToast()">Show short toast</button>
+    <p>Toast result: <code>{{ toastResult() }}</code></p>
+  </section>
+
+  <section aria-label="Table">
+    <phx-list-table label="Probe packages" local [columns]="columns" [rows]="rows()" [(sort)]="sort" />
+    <button phxButton type="button" (click)="addRow()">Add package</button>
+    <p>Sort: <code>{{ sortText() }}</code></p>
+  </section>
+</main>

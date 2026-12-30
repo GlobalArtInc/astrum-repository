@@ -1,0 +1,4 @@
+a stranger signs in and out
+anonymous access opens the shell without signing in
+an ended session leads back to the login page
+with anonymous access an ended session asks in a dialog

@@ -1,0 +1,2 @@
+a proxy whose remote is on a private network is refused like the old forms refuse it
+a PyPI project is found however its name is spelled
