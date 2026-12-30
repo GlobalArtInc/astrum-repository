@@ -6,10 +6,11 @@ import type { RepositoryType } from '../../../api';
 import { useSession } from '../../../auth/state';
 import { type Translate, useT } from '../../../i18n';
 import { EmptyState, ErrorState, formatName, Page } from '../../../ui';
-import { createAddress, LIST_ADDRESS, type Recipe, useRecipes } from '../api';
+import { createAddress, LIST_ADDRESS, useRecipes } from '../api';
 import { Logo, StepTitle, WizardBar } from '../components/Wizard';
 import styles from '../components/Wizard.module.css';
 import { TYPES } from '../model/spec';
+import type { Recipe } from '../types';
 
 const TYPE_TEXTS: Record<RepositoryType, string> = {
   hosted: 'repositories.types.hosted',

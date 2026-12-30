@@ -1,4 +1,4 @@
-import type { UsageSeries } from '../repositories/api';
+import type { UsageSeries } from '../repositories/types';
 
 export const GROWTH_LIMIT = 5;
 

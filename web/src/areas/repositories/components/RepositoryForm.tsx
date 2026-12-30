@@ -8,7 +8,6 @@ import { describeError, FormError, UnsavedChangesGuard, useForm, useToast } from
 import { TRUSTSTORE_READ } from '../../outbound/api';
 import { remoteServer } from '../../outbound/model';
 import { CertificateDialog } from '../../outbound/ssl/CertificateDialog';
-import type { UiRepository } from '../api';
 import type { RepositoryDocument } from '../model/document';
 import {
   domainAddress,
@@ -22,6 +21,7 @@ import {
   validate,
 } from '../model/form';
 import { type Spec, sections } from '../model/spec';
+import type { UiRepository } from '../types';
 import { checkDomain, DomainStatus, domainWarning, useDomainCheck } from './DomainCheck';
 import { CleanupPolicies, MembersInput } from './FormParts';
 import {

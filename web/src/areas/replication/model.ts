@@ -1,6 +1,6 @@
 import type { Translate } from '../../i18n';
 import type { Errors } from '../../ui';
-import type { ComponentItem, RemoteBody, Replication, ReplicationBody, ReplicationRemote } from './api';
+import type { ComponentItem, RemoteBody, Replication, ReplicationBody, ReplicationRemote } from './types';
 
 export const MIB = 1024 * 1024;
 export const DEFAULT_CONCURRENCY = 2;

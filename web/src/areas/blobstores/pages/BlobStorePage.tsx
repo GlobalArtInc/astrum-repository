@@ -25,7 +25,6 @@ import {
   storeAddress,
   storeType,
   UI_BLOB_STORES,
-  type UiBlobStore,
   useBlobStoreUsage,
   useUiBlobStores,
 } from '../api';
@@ -33,6 +32,7 @@ import styles from '../blobstores.module.css';
 import { BlobStoreForm } from '../components/BlobStoreForm';
 import { ConvertDialog } from '../components/ConvertDialog';
 import { holdsMovedAssets, type StoreDocument } from '../model';
+import type { UiBlobStore } from '../types';
 
 function Loading() {
   return (

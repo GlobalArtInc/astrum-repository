@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { UiRepository } from '../api';
+import type { UiRepository } from '../types';
 import {
   ANONYMOUS_ROLE,
   accessPaths,

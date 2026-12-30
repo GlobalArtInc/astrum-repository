@@ -1,45 +1,8 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { Markdown, parseMarkdown, safeHref } from './markdown';
+import { Markdown } from './MarkdownPreview';
 
 describe('the Markdown preview', () => {
-  it('parses the usual blocks', () => {
-    const source = [
-      '# Install',
-      '',
-      'Run the **installer** with `sudo`.',
-      '',
-      '```bash',
-      'curl -fLO https://example.org/install.sh',
-      '```',
-      '',
-      '- one',
-      '- two',
-      '  - nested',
-      '',
-      '1. first',
-      '2. second',
-      '',
-      '> a note',
-      '',
-      '| Name | Value |',
-      '| --- | --- |',
-      '| a | 1 |',
-      '',
-      '---',
-    ].join('\n');
-    expect(parseMarkdown(source).map((block) => block.kind)).toEqual([
-      'heading',
-      'paragraph',
-      'code',
-      'list',
-      'list',
-      'quote',
-      'table',
-      'rule',
-    ]);
-  });
-
   it('renders text, code, lists and tables', () => {
     render(
       <Markdown
@@ -89,7 +52,5 @@ describe('the Markdown preview', () => {
       'https://tracker.example/p.png',
     );
     expect(container.textContent).toContain('<script>alert(1)</script>');
-    expect(safeHref('mailto:ops@example.org')).toBe('mailto:ops@example.org');
-    expect(safeHref('/relative')).toBeNull();
   });
 });

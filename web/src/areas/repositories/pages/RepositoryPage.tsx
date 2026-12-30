@@ -7,14 +7,7 @@ import { useSession } from '../../../auth/state';
 import { useT } from '../../../i18n';
 import { EmptyState, ErrorState, Page, useToast } from '../../../ui';
 import { ReplicatedBadge } from '../../replication/ReplicatedBadge';
-import {
-  documentPath,
-  LIST_ADDRESS,
-  UI_REPOSITORIES,
-  type UiRepository,
-  usagePath,
-  useUiRepositories,
-} from '../api';
+import { documentPath, LIST_ADDRESS, UI_REPOSITORIES, usagePath, useUiRepositories } from '../api';
 import { AccessTab } from '../components/AccessTab';
 import { AuditCard, SummaryTab, TasksTab } from '../components/EditTabs';
 import { ProfileTabs } from '../components/ProfileTabs';
@@ -24,6 +17,7 @@ import headerStyles from '../components/RepositoryHeader.module.css';
 import { useRepositoryActions } from '../components/useRepositoryActions';
 import type { RepositoryDocument } from '../model/document';
 import { apiFormat, type Spec } from '../model/spec';
+import type { UiRepository } from '../types';
 
 export function findRepository(
   rows: readonly UiRepository[] | undefined,

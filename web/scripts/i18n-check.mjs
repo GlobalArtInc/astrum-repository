@@ -1,11 +1,12 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join, relative, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const LANGUAGES = ['en', 'ru', 'de', 'es', 'fr', 'it', 'ja', 'pl', 'pt', 'sr-Latn', 'tr', 'zh'];
 const PLACEHOLDER = /\{(\w+)\}/g;
-const SOURCE = /\.(ts|tsx)$/;
-const TEST = /\.test\.(ts|tsx)$/;
+const SOURCE = /\.(ts|tsx|html)$/;
+const TEST = /\.(test|spec)\.(ts|tsx)$/;
+const GENERATED = /[/\\]i18n[/\\]generated[/\\]/;
 
 function walk(dir, found = []) {
   for (const name of readdirSync(dir)) {
@@ -124,7 +125,11 @@ export function loadDictionaries(root) {
   return dictionaries;
 }
 
-export function check(root) {
+function sourcesIn(dir) {
+  return walk(dir).filter((path) => SOURCE.test(path) && !TEST.test(path) && !GENERATED.test(path));
+}
+
+export function check(root, nextRoot) {
   const dictionaries = loadDictionaries(root);
   const problems = checkDictionaries(dictionaries);
   const namespaces = Object.keys(dictionaries);
@@ -132,7 +137,8 @@ export function check(root) {
     Object.values(dictionaries).flatMap((byLanguage) => Object.keys(byLanguage.en ?? {})),
   );
   const used = new Set();
-  for (const file of walk(root).filter((path) => SOURCE.test(path) && !TEST.test(path))) {
+  const nextSources = nextRoot && existsSync(nextRoot) ? sourcesIn(nextRoot) : [];
+  for (const file of [...sourcesIn(root), ...nextSources]) {
     for (const key of usedKeys(readFileSync(file, 'utf8'), namespaces)) {
       used.add(key);
       if (!known.has(key)) {
@@ -146,7 +152,8 @@ export function check(root) {
 
 function main() {
   const root = fileURLToPath(new URL('../src', import.meta.url));
-  const { problems, unused, count } = check(root);
+  const nextRoot = fileURLToPath(new URL('../../web-next/src', import.meta.url));
+  const { problems, unused, count } = check(root, nextRoot);
   for (const key of unused) {
     console.warn(`unused: ${key}`);
   }

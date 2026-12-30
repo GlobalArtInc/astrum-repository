@@ -19,8 +19,6 @@ import {
 import styles from '../security/shared/Form.module.css';
 import {
   REPLICATIONS,
-  type Replication,
-  type ReplicationRemote,
   replicationPath,
   useAlertChannels,
   useSourceComponents,
@@ -37,6 +35,7 @@ import {
   replicationValues,
   validateReplication,
 } from './model';
+import type { Replication, ReplicationRemote } from './types';
 
 const RECONCILE_LABELS: Record<ReconcileMinutes, string> = {
   5: 'replication.reconcile.every5Minutes',

@@ -1,7 +1,7 @@
 import { useT } from '../../../i18n';
 import { FileSize } from '../../../ui';
-import type { RepositoryUsage } from '../api';
 import { usageLevel } from '../model/quota';
+import type { RepositoryUsage } from '../types';
 import { Count } from './bits';
 import styles from './UsageBar.module.css';
 

@@ -6,8 +6,9 @@ import { useNavigate } from 'react-router';
 import { useT } from '../../../i18n';
 import { Page } from '../../../ui';
 import { WizardBar } from '../../repositories/components/Wizard';
-import { createAddress, LIST_ADDRESS, type StoreType } from '../api';
+import { createAddress, LIST_ADDRESS } from '../api';
 import styles from '../blobstores.module.css';
+import type { StoreType } from '../types';
 
 interface Choice {
   id: string;
