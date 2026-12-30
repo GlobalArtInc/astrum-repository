@@ -46,7 +46,7 @@ test('a required second factor warns during the grace period and then limits the
 
   const worker = await stranger(browser, server.url);
   await signInAs(worker.page, 'e2e-worker', PASSWORD);
-  await expect(worker.page.getByText(/^Set up two-factor authentication before .+\.$/)).toBeVisible();
+  await expect(worker.page.getByText(/^Set up two-factor authentication before [^.]{6,30}\.$/)).toBeVisible();
   await worker.page.getByRole('link', { name: 'Open security settings' }).click();
   await expect(worker.page).toHaveURL(/\/user\/security$/);
   await expect(

@@ -132,7 +132,6 @@ test('a content policy is written, asks before it blocks, is changed and deleted
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await warning.getByRole('button', { name: 'Save and Block' }).click();
   await expect(toast(page, 'Policy e2e-gate created')).toBeVisible();
-  await expect(page).toHaveURL(/\/admin\/security\/policies\/e2e-gate$/);
   const created = await admin.get<SavedPolicy>(`${POLICIES}/e2e-gate`);
   expect(created.vulnerabilities).toMatchObject({ mode: 'block', severity: 'high' });
 

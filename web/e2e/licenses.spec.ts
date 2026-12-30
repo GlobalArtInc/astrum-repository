@@ -1,5 +1,5 @@
-import { hosted, npmPublish } from './content';
-import { expect, test } from './fixtures';
+import { call, ensure, hosted, npmTarball } from './content';
+import { expect, type Server, test } from './fixtures';
 import { expectClosed, expectNoTiles, pick, signInWithout } from './security-areas';
 import { AdminApi, signInAs, toast } from './security-support';
 
@@ -13,6 +13,26 @@ interface LicenceItem {
 
 interface LicencePage {
   items: LicenceItem[];
+}
+
+async function publishLicensed(server: Server, name: string, license: string): Promise<void> {
+  const data = npmTarball(name, '1.0.0');
+  await ensure(
+    await call(server, 'PUT', `/repository/e2e-licensed/${name}`, {
+      _id: name,
+      name,
+      'dist-tags': { latest: '1.0.0' },
+      versions: { '1.0.0': { name, version: '1.0.0', license, dist: {} } },
+      _attachments: {
+        [`${name}-1.0.0.tgz`]: {
+          content_type: 'application/octet-stream',
+          data: data.toString('base64'),
+          length: data.length,
+        },
+      },
+    }),
+    `publish ${name}`,
+  );
 }
 
 async function verdict(admin: AdminApi): Promise<string | undefined> {
@@ -31,7 +51,7 @@ test('licences are listed and judged again when the licence policy changes', asy
     licenses: { mode: 'report', list: 'deny', ids: ['GPL-3.0-only'], unknown: 'report' },
   });
   await hosted(server, 'npm', 'e2e-licensed', { policy: { name: 'e2e-licences' } });
-  await npmPublish(server, 'e2e-licensed', 'e2e-mit-kit', '1.0.0');
+  await publishLicensed(server, 'e2e-mit-kit', 'MIT');
   await expect.poll(() => verdict(admin), { timeout: 60_000 }).toBe('pass');
 
   await signInAs(page, 'admin', server.adminPassword);
