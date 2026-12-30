@@ -85,6 +85,7 @@ interface Scan {
   depth: number;
   seek: Seek;
   ticks: Map<number, number[]> | null;
+  targets: Map<number, Target | null>;
 }
 
 interface Token {
@@ -95,6 +96,10 @@ interface Token {
 interface Target {
   address: string;
   end: number;
+}
+
+interface Picture extends Target {
+  alt: string;
 }
 
 interface Mark {
@@ -127,13 +132,20 @@ const STRIKE: Mark = { kind: 'del', sign: '~~', closer: /~~(?<=\S~~)/g };
 const EM: Mark = { kind: 'em', sign: '*', closer: /\*(?<=[^\s*]\*)/g };
 const EM_LINE: Mark = { kind: 'em', sign: '_', closer: /_(?<=[^\s_]_)(?!\w)/g };
 
+const NOT_PATH = /^(?:data:.*|https?:\/\/[^/?#]*)/i;
+const AFTER_PATH = /[?#].*$/;
+const OPEN_ESCAPE = /(?<!\\)(?:\\\\)*\\$/;
+const HARD_BREAK = '  \n';
+
 const WORD = /\w/;
+const LETTER = /[\p{L}\p{N}]/u;
 const SPACE = /\s/;
 const NOT_BLANK = /[^ ]/g;
 const NOT_SPACE = /\S/g;
 const LABEL_END = /\]/g;
 const TITLE_END = /"/g;
 const ADDRESS_END = /[)\s]/g;
+const AFTER_ANGLE = /[)\s]/;
 const AUTO_END = /[>\s]/g;
 const BARE_END = /[<\s]/g;
 const AUTO_SCHEMES = ['https://', 'http://', 'mailto:'];
@@ -152,6 +164,10 @@ function plain(text: string): TextNode {
 function addressed(address: string, shown: TextNode): Inline {
   const href = safeHref(address);
   return href ? link(href, [shown]) : shown;
+}
+
+function softened(text: string): string {
+  return text.replaceAll(HARD_BREAK, '\n');
 }
 
 function seeker(text: string): Seek {
@@ -203,44 +219,76 @@ function codeAt(scan: Scan, start: number): Token {
     }
     const close = starts.at(-1);
     if (close !== undefined) {
-      const code = text.slice(start + size, close);
+      const code = softened(text.slice(start + size, close));
       return { end: close + size, node: { kind: 'codeSpan', text: code.trim() || code } };
     }
   }
   return { end: opened, node: null };
 }
 
-function targetAt({ text, seek }: Scan, close: number): Target | null {
+function readTarget({ text, seek }: Scan, close: number): Target | null {
   if (!text.startsWith('](', close)) {
     return null;
   }
   const start = close + 2;
-  const end = seek(ADDRESS_END, start);
+  const angle = text[start] === '<' ? seek(AUTO_END, start) : text.length;
+  const angled = text[angle] === '>' && angle > start + 1 && AFTER_ANGLE.test(text.charAt(angle + 1));
+  const end = angled ? angle + 1 : seek(ADDRESS_END, start);
   if (end === start) {
     return null;
   }
+  const address = angled ? text.slice(start + 1, angle) : text.slice(start, end);
   if (text[end] === ')') {
-    return { address: text.slice(start, end), end: end + 1 };
+    return { address, end: end + 1 };
   }
   const title = seek(NOT_SPACE, end);
   if (text[title] !== '"') {
     return null;
   }
   const titleEnd = seek(TITLE_END, title + 1);
-  return text[titleEnd + 1] === ')' ? { address: text.slice(start, end), end: titleEnd + 2 } : null;
+  return text[titleEnd + 1] === ')' ? { address, end: titleEnd + 2 } : null;
 }
 
-function imageAt(scan: Scan, start: number): Token | null {
-  if (scan.text[start + 1] !== '[') {
+function targetAt(scan: Scan, close: number): Target | null {
+  const known = scan.targets.get(close);
+  if (known !== undefined) {
+    return known;
+  }
+  const target = readTarget(scan, close);
+  scan.targets.set(close, target);
+  return target;
+}
+
+function pictureAt(scan: Scan, start: number): Picture | null {
+  if (!scan.text.startsWith('![', start)) {
     return null;
   }
   const close = scan.seek(LABEL_END, start + 2);
   const target = targetAt(scan, close);
-  if (!target) {
+  return target ? { ...target, alt: softened(scan.text.slice(start + 2, close)) } : null;
+}
+
+function imageAt(scan: Scan, start: number): Token | null {
+  const picture = pictureAt(scan, start);
+  if (!picture) {
     return null;
   }
-  const shown = plain(scan.text.slice(start + 2, close) || target.address);
-  return { end: target.end, node: addressed(target.address, shown) };
+  return { end: picture.end, node: addressed(picture.address, plain(picture.alt || picture.address)) };
+}
+
+function fileName(address: string): string {
+  const path = address.replace(NOT_PATH, '').replace(AFTER_PATH, '');
+  return path.slice(path.lastIndexOf('/') + 1);
+}
+
+function badgeAt(scan: Scan, start: number): Token | null {
+  const picture = pictureAt(scan, start + 1);
+  const target = picture ? targetAt(scan, scan.seek(NOT_SPACE, picture.end)) : null;
+  if (!picture || !target) {
+    return null;
+  }
+  const shown = picture.alt.trim() || fileName(picture.address) || target.address;
+  return { end: target.end, node: addressed(target.address, plain(shown)) };
 }
 
 function linkAt(scan: Scan, start: number): Token | null {
@@ -283,6 +331,19 @@ function bareAt({ text, seek }: Scan, start: number): Token | null {
   return { end, node: addressed(address, plain(address)) };
 }
 
+function coversNext(scan: Scan, start: number): boolean {
+  switch (scan.text[start]) {
+    case '\\':
+      return escapeAt(scan, start) !== null;
+    case '`':
+      return codeAt(scan, start).node !== null;
+    case '[':
+      return targetAt(scan, scan.seek(LABEL_END, start + 1)) !== null;
+    default:
+      return false;
+  }
+}
+
 function markAt(scan: Scan, start: number, { kind, sign, closer }: Mark): Token | null {
   const { text, seek } = scan;
   const first = start + sign.length;
@@ -294,11 +355,14 @@ function markAt(scan: Scan, start: number, { kind, sign, closer }: Mark): Token 
     return null;
   }
   const near = seek(closer, first + 1);
-  const far = seek(closer, first + 2);
-  const close = far < text.length ? far : near;
-  if (close === text.length) {
+  if (near === text.length) {
     return null;
   }
+  const after = text.charAt(near + sign.length);
+  const inside =
+    near === first + 1 && (coversNext(scan, first) || (!LETTER.test(opening) && LETTER.test(after)));
+  const far = inside ? seek(closer, first + 2) : near;
+  const close = far < text.length ? far : near;
   const children = inline(text.slice(first, close), scan.depth + 1);
   return { end: close + sign.length, node: { kind, children } };
 }
@@ -326,7 +390,7 @@ function tokenAt(scan: Scan, start: number): Token | null {
     case '!':
       return imageAt(scan, start);
     case '[':
-      return linkAt(scan, start);
+      return badgeAt(scan, start) ?? linkAt(scan, start);
     case '<':
       return autoAt(scan, start);
     case 'h':
@@ -352,7 +416,7 @@ function inline(text: string, depth: number): Inline[] {
   if (depth === INLINE_DEPTH) {
     return [plain(text)];
   }
-  const scan: Scan = { text, depth, seek: seeker(text), ticks: null };
+  const scan: Scan = { text, depth, seek: seeker(text), ticks: null, targets: new Map() };
   const out: Inline[] = [];
   let last = 0;
   let at = 0;
@@ -382,6 +446,11 @@ function verbatim(lines: string[]): Block[] {
   return text === '' ? [] : [{ kind: 'paragraph', children: [plain(text)] }];
 }
 
+function trimmed(line: string): string {
+  const text = line.trim();
+  return line.endsWith('  ') && !OPEN_ESCAPE.test(text) ? `${text}  ` : text;
+}
+
 function leading(line: string): number {
   return line.length - line.trimStart().length;
 }
@@ -405,8 +474,8 @@ function cells(line: string): string[] {
 }
 
 function closes(line: string, marker: string): boolean {
-  const trimmed = line.trim();
-  return trimmed.length >= marker.length && trimmed === marker.charAt(0).repeat(trimmed.length);
+  const marks = line.trim();
+  return marks.length >= marker.length && marks === marker.charAt(0).repeat(marks.length);
 }
 
 function listAt(lines: string[], start: number, depth: number, area: Area): [Block, number] {
@@ -448,7 +517,7 @@ function listAt(lines: string[], start: number, depth: number, area: Area): [Blo
       continue;
     }
     if (current[current.length - 1] !== '' && !startsBlock(line)) {
-      current.push(line.trim());
+      current.push(trimmed(line));
       i += 1;
       continue;
     }
@@ -543,13 +612,13 @@ function blocks(lines: string[], depth: number, area: Area): Block[] {
       out.push(...verbatim(rest));
       continue;
     }
-    const text = [line.trim()];
+    const text = [trimmed(line)];
     i += 1;
     while (i < lines.length && at(i).trim() !== '' && !startsBlock(at(i))) {
-      text.push(at(i).trim());
+      text.push(trimmed(at(i)));
       i += 1;
     }
-    out.push({ kind: 'paragraph', children: inline(text.join('\n'), 0) });
+    out.push({ kind: 'paragraph', children: inline(text.join('\n').trimEnd(), 0) });
   }
   return out;
 }
