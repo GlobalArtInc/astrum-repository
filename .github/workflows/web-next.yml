@@ -1,0 +1,238 @@
+name: web-next
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "web-next/**"
+      - "web/e2e/**"
+      - "web/src/**"
+      - "tools/i18n/**"
+      - ".github/workflows/web-next.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-next-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+
+jobs:
+  check:
+    name: lint, types, tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web-next
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Install corepack
+        run: npm install --global corepack@0.37.0
+
+      - name: Install
+        id: install
+        run: corepack pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: corepack pnpm lint
+
+      - name: Typecheck
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: corepack pnpm typecheck
+
+      - name: Test
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: corepack pnpm test
+
+      - name: Build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: corepack pnpm build
+
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: web-next-dist
+          path: web-next/dist
+          retention-days: 3
+          if-no-files-found: error
+
+  server:
+    name: server binary
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Look for a server built from these sources
+        id: binary
+        uses: actions/cache@v6.1.0
+        with:
+          path: target/e2e-bin
+          key: web-next-server-${{ runner.os }}-${{ hashFiles('crates/**', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml') }}
+
+      - name: Install the toolchain from rust-toolchain.toml
+        if: steps.binary.outputs.cache-hit != 'true'
+        run: |
+          rustup toolchain install
+          rustc --version
+          cargo --version
+
+      - uses: Swatinem/rust-cache@v2
+        if: steps.binary.outputs.cache-hit != 'true'
+        with:
+          shared-key: e2e
+          save-if: false
+
+      - name: Build the server and the LDAP fixture
+        if: steps.binary.outputs.cache-hit != 'true'
+        run: |
+          set -eu
+          cargo build --locked --bin astrum --bin astrum-test-ldap
+          mkdir -p target/e2e-bin
+          cp target/debug/astrum target/debug/astrum-test-ldap target/e2e-bin/
+
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: web-next-server
+          path: target/e2e-bin
+          retention-days: 1
+          if-no-files-found: error
+
+  e2e:
+    name: e2e (${{ matrix.shard }}/4)
+    needs: [check, server]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: astrum
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+          --tmpfs /var/lib/postgresql/data
+
+    env:
+      ASTRUM_WEB_DIR: ${{ github.workspace }}/web-next/dist
+      ASTRUM_E2E_DATABASE_URL: postgres://postgres:astrum@127.0.0.1:5432/postgres
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Install corepack
+        run: npm install --global corepack@0.37.0
+
+      - name: Check the tools the specs call
+        run: |
+          set -eu
+          if ! command -v psql >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+          fi
+          for tool in psql gpg openssl curl; do
+            command -v "$tool"
+          done
+
+      - name: Install the web dependencies
+        working-directory: web
+        run: corepack pnpm install --frozen-lockfile
+
+      - name: Install the web-next dependencies
+        working-directory: web-next
+        run: corepack pnpm install --frozen-lockfile
+
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: web-next-dist
+          path: web-next/dist
+
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: web-next-server
+          path: ${{ runner.temp }}/astrum-bin
+
+      - name: Point the specs at the binaries
+        run: |
+          set -eu
+          chmod +x "$RUNNER_TEMP/astrum-bin/astrum" "$RUNNER_TEMP/astrum-bin/astrum-test-ldap"
+          echo "ASTRUM_BIN=$RUNNER_TEMP/astrum-bin/astrum" >> "$GITHUB_ENV"
+          echo "ASTRUM_TEST_LDAP_BIN=$RUNNER_TEMP/astrum-bin/astrum-test-ldap" >> "$GITHUB_ENV"
+
+      - name: Install Chromium
+        working-directory: web-next
+        run: |
+          set -eu
+          corepack pnpm exec playwright install --with-deps chromium
+          echo "ASTRUM_E2E_CHROMIUM=$(node -e "console.log(require('@playwright/test').chromium.executablePath())")" >> "$GITHUB_ENV"
+
+      - name: Run the specs of web-next
+        if: matrix.shard == 1
+        working-directory: web-next
+        env:
+          ASTRUM_SHOTS_DIR: ${{ github.workspace }}/web-next/screens
+        run: corepack pnpm e2e
+
+      - name: Check the pending lists
+        if: ${{ !cancelled() && matrix.shard == 1 }}
+        run: node web-next/scripts/pending.mjs check
+
+      - name: Run the specs of web that are not pending
+        if: ${{ !cancelled() }}
+        run: node web-next/scripts/pending.mjs run --shard=${{ matrix.shard }}/4 --retries=1
+
+      - name: Upload the screens
+        if: ${{ !cancelled() && matrix.shard == 1 }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: web-next-screens
+          path: web-next/screens
+          retention-days: 3
+          if-no-files-found: ignore
+
+      - name: Upload the results
+        if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: web-next-e2e-results-${{ matrix.shard }}
+          path: |
+            web-next/test-results
+            web/test-results
+          retention-days: 3
+          if-no-files-found: ignore
+
+  playwright:
+    name: playwright
+    if: ${{ !cancelled() }}
+    needs: [e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every shard
+        env:
+          RESULT: ${{ needs.e2e.result }}
+        run: test "$RESULT" = success

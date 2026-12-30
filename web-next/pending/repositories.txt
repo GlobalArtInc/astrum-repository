@@ -1,0 +1,7 @@
+each format gets hosted, proxy and group repositories through the forms
+saving a form unchanged keeps every field, and an edit changes only its field
+server problems land on their fields and leaving asks first
+a repository goes offline and online, and its cache and index can be refreshed
+deleting asks for the name and takes the repository out of its groups
+the profile shows membership and recent audit events
+an administrator who may only read sees disabled forms

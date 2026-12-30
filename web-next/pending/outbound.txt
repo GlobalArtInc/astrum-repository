@@ -1,0 +1,7 @@
+HTTP settings send proxy repositories through the configured proxy
+SSL certificates are loaded, trusted by proxies, viewed and removed
+email settings are saved and a test email reaches the SMTP server
+screenshots outbound screens at 1440 in dark
+screenshots outbound screens at 1440 in light
+screenshots outbound screens at 390 in dark
+screenshots outbound screens at 390 in light

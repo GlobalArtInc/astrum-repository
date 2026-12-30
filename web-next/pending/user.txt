@@ -1,0 +1,2 @@
+the own account is edited and the password changed with the current one
+an access token is created, copied, used with curl and revoked

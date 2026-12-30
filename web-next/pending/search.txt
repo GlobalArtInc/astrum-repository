@@ -1,0 +1,5 @@
+search finds components as you type and opens them
+search filters by format and repository and sorts on the server
+criteria search combines conditions and opens components
+the header search panel works with the keyboard
+search pages fit a phone

@@ -1,0 +1,3 @@
+a hosted Cargo registry is made through the form with its own settings
+a published crate shows in browse with the cargo usage and on its component page
+cargo screens

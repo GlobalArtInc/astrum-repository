@@ -1,0 +1,9 @@
+the server sends the UI with its security headers
+theme and language change and stay after a reload
+the menu collapses and remembers it
+the header search opens a dialog over the dimmed page
+the header keeps the controls of Astrum One
+the settings hub shows the old sections without SSRF and audit tiles
+a phone gets a drawer that keeps the focus
+old hash addresses lead to their new paths
+a missing page keeps its address

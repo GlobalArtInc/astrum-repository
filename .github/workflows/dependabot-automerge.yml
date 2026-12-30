@@ -56,9 +56,9 @@ jobs:
           fi
 
           files="$(gh api --paginate "repos/$GH_REPO/pulls/$PR/files?per_page=100" --jq '.[].filename')"
-          if grep -q '^web/' <<<"$files" \
+          if grep -Eq '^web(-next)?/' <<<"$files" \
             && [ "$(jq '[.[] | select(.name == "playwright" and .conclusion == "success")] | length' <<<"$runs")" -eq 0 ]; then
-            echo "#$PR changes web/ and the playwright check has not passed on $SHA; not merging yet"
+            echo "#$PR changes a web interface and the playwright check has not passed on $SHA; not merging yet"
             exit 0
           fi
           title="$(jq -r '.title' <<<"$pull")"

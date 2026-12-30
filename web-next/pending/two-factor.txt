@@ -1,0 +1,2 @@
+a passkey is added, used at sign-in, renamed and removed
+an authenticator app is set up and asked for at sign-in

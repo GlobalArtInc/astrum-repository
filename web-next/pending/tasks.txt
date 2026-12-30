@@ -1,0 +1,9 @@
+a cleanup policy is previewed, applied to a repository and run by the cleanup task
+a compaction task created in the wizard removes old blobs nothing refers to
+docker garbage collection removes an image once its tag is gone
+a task is rescheduled, run from the list and deleted
+a cleanup policy is changed and deleted, and its repositories let it go
+screenshots task and cleanup screens at 1440 in dark
+screenshots task and cleanup screens at 1440 in light
+screenshots task and cleanup screens at 390 in dark
+screenshots task and cleanup screens at 390 in light

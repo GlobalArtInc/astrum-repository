@@ -1,0 +1,3 @@
+an R package goes up through the upload page and shows in browse with its usage
+an R proxy and an R group are made through the form
+r screens

@@ -1,0 +1,4 @@
+a hosted RubyGems repository is made through the form
+a gem goes up through the upload page and shows in browse with its usage
+the component page gives the install command and the search knows gem platforms
+rubygems screens

@@ -1,0 +1,7 @@
+an LDAP server is created, verified and used to sign in with a mapped role
+a user signs in through OpenID Connect in the browser and gets the mapped role
+the default role reaches every signed-in user until it is switched off
+identity pages at 1440 in dark
+identity pages at 1440 in light
+identity pages at 390 in dark
+identity pages at 390 in light

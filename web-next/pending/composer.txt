@@ -1,0 +1,3 @@
+a Composer package goes up through the upload page and shows in browse with its usage
+a Composer proxy is made through the form
+composer screens

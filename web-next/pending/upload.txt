@@ -1,0 +1,5 @@
+a raw file goes up under a directory
+a maven artifact goes up with a generated POM
+an npm tarball goes up and becomes a package
+a wheel goes up to a pypi repository chosen in the form
+the upload pages fit a phone

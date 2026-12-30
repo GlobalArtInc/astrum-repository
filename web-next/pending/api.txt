@@ -1,0 +1,5 @@
+the API page shows the REST API in Swagger UI and runs it
+screenshots API screens at 1440 in dark
+screenshots API screens at 1440 in light
+screenshots API screens at 390 in dark
+screenshots API screens at 390 in light

@@ -1,0 +1,8 @@
+the NuGet API key is revealed, used by a client and reset
+the key page stays hidden while the realm is off
+NuGet packages show their usage and are found by their id
+a NuGet proxy is created with its protocol version and query cache age
+screens NuGet screens at 1440 in dark
+screens NuGet screens at 1440 in light
+screens NuGet screens at 390 in dark
+screens NuGet screens at 390 in light
