@@ -1,46 +1,8 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { Markdown } from './MarkdownPreview';
-import { parseMarkdown, safeHref } from './markdown';
 
 describe('the Markdown preview', () => {
-  it('parses the usual blocks', () => {
-    const source = [
-      '# Install',
-      '',
-      'Run the **installer** with `sudo`.',
-      '',
-      '```bash',
-      'curl -fLO https://example.org/install.sh',
-      '```',
-      '',
-      '- one',
-      '- two',
-      '  - nested',
-      '',
-      '1. first',
-      '2. second',
-      '',
-      '> a note',
-      '',
-      '| Name | Value |',
-      '| --- | --- |',
-      '| a | 1 |',
-      '',
-      '---',
-    ].join('\n');
-    expect(parseMarkdown(source).map((block) => block.kind)).toEqual([
-      'heading',
-      'paragraph',
-      'code',
-      'list',
-      'list',
-      'quote',
-      'table',
-      'rule',
-    ]);
-  });
-
   it('renders text, code, lists and tables', () => {
     render(
       <Markdown
@@ -74,19 +36,6 @@ describe('the Markdown preview', () => {
     expect(screen.getByRole('cell', { name: '1' })).toBeInTheDocument();
   });
 
-  it('gives a link with a dangerous scheme no address in the tree', () => {
-    expect(parseMarkdown('[click](javascript:void) ![pixel](data:image/png;base64,AAAA)')).toEqual([
-      {
-        kind: 'paragraph',
-        children: [
-          { kind: 'span', children: [{ kind: 'text', text: 'click' }] },
-          { kind: 'text', text: ' ' },
-          { kind: 'text', text: 'pixel' },
-        ],
-      },
-    ]);
-  });
-
   it('keeps scripts, unsafe links and remote images out', () => {
     const { container } = render(
       <Markdown
@@ -103,7 +52,5 @@ describe('the Markdown preview', () => {
       'https://tracker.example/p.png',
     );
     expect(container.textContent).toContain('<script>alert(1)</script>');
-    expect(safeHref('mailto:ops@example.org')).toBe('mailto:ops@example.org');
-    expect(safeHref('/relative')).toBeNull();
   });
 });

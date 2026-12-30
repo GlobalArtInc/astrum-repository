@@ -6,6 +6,7 @@ const SOURCES = import.meta.glob<string>('/src/**/*.{ts,tsx}', {
   eager: true,
 });
 const IMPORT = /^(?:import|export)\s+(type\s+)?(?:[\w$*{}\s,]+?\sfrom\s+)?'([^']+)'|\bimport\(\s*'([^']+)'/gm;
+const COMPONENT = /\.tsx$/;
 const ASSET = /\.(css|json)$/;
 const SUFFIXES = ['', '.ts', '.tsx', '/index.ts', '/index.tsx'];
 const TYPE_ONLY_BARRELS = ['/src/i18n/index.ts', '/src/ui/index.ts'];
@@ -27,8 +28,8 @@ function resolve(from: string, specifier: string): string {
   return found;
 }
 
-function packagesBehind(entry: string): string[] {
-  const packages = new Set<string>();
+function outsidersBehind(entry: string): string[] {
+  const outsiders = new Set<string>();
   const seen = new Set<string>();
   const queue = [entry];
   for (const file of queue) {
@@ -36,6 +37,9 @@ function packagesBehind(entry: string): string[] {
       continue;
     }
     seen.add(file);
+    if (COMPONENT.test(file)) {
+      outsiders.add(file);
+    }
     const source = SOURCES[file];
     if (source === undefined) {
       throw new Error(`${file} is not a source file`);
@@ -43,7 +47,7 @@ function packagesBehind(entry: string): string[] {
     for (const [, typeOnly, declared, dynamic] of source.matchAll(IMPORT)) {
       const specifier = declared ?? dynamic ?? '';
       if (!specifier.startsWith('.')) {
-        packages.add(specifier);
+        outsiders.add(specifier);
       } else if (!ASSET.test(specifier)) {
         const target = resolve(file, specifier);
         if (!typeOnly || !TYPE_ONLY_BARRELS.includes(target)) {
@@ -52,15 +56,19 @@ function packagesBehind(entry: string): string[] {
       }
     }
   }
-  return [...packages].sort();
+  return [...outsiders].sort();
 }
 
 describe('the modules shared with another UI', () => {
-  it.each(PURE)('%s reaches no package', (entry) => {
-    expect(packagesBehind(entry)).toEqual([]);
+  it.each(PURE)('%s reaches no package and no component', (entry) => {
+    expect(outsidersBehind(entry)).toEqual([]);
   });
 
   it('notices a package further down the chain', () => {
-    expect(packagesBehind('/src/areas/replication/api.ts')).toContain('react');
+    expect(outsidersBehind('/src/areas/replication/api.ts')).toContain('react');
+  });
+
+  it('notices a component further down the chain', () => {
+    expect(outsidersBehind('/src/ui/index.ts')).toContain('/src/ui/DateTime.tsx');
   });
 });

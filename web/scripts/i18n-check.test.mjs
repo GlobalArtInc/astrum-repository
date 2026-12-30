@@ -110,4 +110,13 @@ describe('the UI text check of two applications', () => {
     expect(problems).toEqual([expect.stringContaining('"demo.page.gone" is not in any dictionary')]);
     expect(unused).toEqual(['demo.page.none']);
   });
+
+  it('leaves the tests of both applications out', () => {
+    write('web/src/demo/page.test.ts', "t('demo.page.new'); t('demo.page.gone');");
+    write('web-next/src/demo/page.spec.ts', "t('demo.page.new'); t('demo.page.gone');");
+    write('web-next/src/demo/view.spec.tsx', "t('demo.page.none'); t('demo.page.gone');");
+    const { problems, unused } = check(join(base, 'web/src'), join(base, 'web-next/src'));
+    expect(problems).toEqual([]);
+    expect(unused).toEqual(['demo.page.new', 'demo.page.none']);
+  });
 });

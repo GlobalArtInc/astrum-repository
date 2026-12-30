@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ApiError } from '../../api';
+import { ApiError } from '../../api/errors';
 import { makeTranslate } from '../../i18n';
 import {
   formField,

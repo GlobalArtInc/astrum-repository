@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 export const LANGUAGES = ['en', 'ru', 'de', 'es', 'fr', 'it', 'ja', 'pl', 'pt', 'sr-Latn', 'tr', 'zh'];
 const PLACEHOLDER = /\{(\w+)\}/g;
 const SOURCE = /\.(ts|tsx|html)$/;
-const TEST = /\.test\.(ts|tsx)$/;
+const TEST = /\.(test|spec)\.(ts|tsx)$/;
 const GENERATED = /[/\\]i18n[/\\]generated[/\\]/;
 
 function walk(dir, found = []) {

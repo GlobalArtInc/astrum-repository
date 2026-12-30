@@ -8,9 +8,15 @@ export interface CodeSpanNode {
   text: string;
 }
 
+interface SafeHrefBrand {
+  readonly safeHref: true;
+}
+
+export type SafeHref = string & SafeHrefBrand;
+
 export interface LinkNode {
   kind: 'link';
-  href: string;
+  href: SafeHref;
   children: Inline[];
 }
 
@@ -92,7 +98,7 @@ const INLINE = new RegExp(
   'g',
 );
 
-function link(href: string, children: Inline[]): LinkNode {
+function link(href: SafeHref, children: Inline[]): LinkNode {
   return { kind: 'link', href, children };
 }
 
@@ -122,9 +128,13 @@ function inline(text: string): Inline[] {
       const children = inline(group.label ?? '');
       out.push(href ? link(href, children) : { kind: 'span', children });
     } else if (group.auto !== undefined) {
-      out.push(link(group.auto, [plain(group.auto.replace(/^mailto:/i, ''))]));
+      const href = safeHref(group.auto);
+      const shown = plain(group.auto.replace(/^mailto:/i, ''));
+      out.push(href ? link(href, [shown]) : shown);
     } else if (group.bare !== undefined) {
-      out.push(link(group.bare, [plain(group.bare)]));
+      const href = safeHref(group.bare);
+      const shown = plain(group.bare);
+      out.push(href ? link(href, [shown]) : shown);
     } else if (group.strong !== undefined || group.strongLine !== undefined) {
       out.push({ kind: 'strong', children: inline(group.strong ?? group.strongLine ?? '') });
     } else if (group.strike !== undefined) {
@@ -310,6 +320,6 @@ export function parseMarkdown(source: string): Block[] {
   return blocks(lines);
 }
 
-export function safeHref(url: string): string | null {
-  return /^(https?:\/\/|mailto:)/i.test(url) ? url : null;
+export function safeHref(url: string): SafeHref | null {
+  return /^(https?:\/\/|mailto:)/i.test(url) ? (url as SafeHref) : null;
 }
