@@ -72,7 +72,7 @@ test('reports extra public files and unlisted copies, but not the own files of w
 test('requires a sorted list without repeats', () => {
   for (const names of [
     ['b.ts', 'a.ts'],
-    ['a.ts', 'a.ts'],
+    ['a.ts', 'b.ts', 'b.ts'],
   ]) {
     const files = { 'src/a.ts': 'a', 'src/b.ts': 'b' };
     const { root, web, next } = apps(names, files, files);
