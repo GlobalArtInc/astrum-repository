@@ -73,30 +73,73 @@ export interface RuleBlock {
 export type Block =
   HeadingBlock | ParagraphBlock | CodeBlock | QuoteBlock | ListBlock | TableBlock | RuleBlock;
 
+interface Found {
+  from: number;
+  at: number;
+}
+
+type Seek = (pattern: RegExp, from: number) => number;
+
+interface Scan {
+  text: string;
+  depth: number;
+  seek: Seek;
+  ticks: Map<number, number[]> | null;
+}
+
+interface Token {
+  end: number;
+  node: Inline | null;
+}
+
+interface Target {
+  address: string;
+  end: number;
+}
+
+interface Mark {
+  kind: 'strong' | 'del' | 'em';
+  sign: string;
+  closer: RegExp;
+}
+
+interface Padding {
+  left: number;
+}
+
+export const BLOCK_DEPTH = 32;
+export const INLINE_DEPTH = 16;
+export const SPAN_LIMIT = 5_000;
+export const ADDRESS_LIMIT = 10_000;
+export const PADDING_LIMIT = 100_000;
+
 const FENCE = /^ {0,3}(`{3,}|~{3,})\s*([^\s`]*)/;
-const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
+const HEADING = /^ {0,3}(#{1,6})(?:[ \t](.*))?$/;
 const RULE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 const QUOTE = /^ {0,3}>[ ]?(.*)$/;
-const ITEM = /^( *)([-*+]|\d{1,9}[.)])(?:[ \t]+(.*))?$/;
-const TABLE_RULE = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
-const INLINE = new RegExp(
-  [
-    '(?<code>`+)(?<codeText>[\\s\\S]*?[^`])\\k<code>(?!`)',
-    '!\\[(?<alt>[^\\]]*)\\]\\((?<src>[^)\\s]+)(?:\\s+"[^"]*")?\\)',
-    '\\[(?<label>[^\\]]+)\\]\\((?<href>[^)\\s]+)(?:\\s+"[^"]*")?\\)',
-    '<(?<auto>(?:https?:\\/\\/|mailto:)[^\\s>]+)>',
-    '(?<bare>https?:\\/\\/[^\\s<]*[^\\s<.,;:!?)\\]\'"])',
-    '\\*\\*(?<strong>[^\\s*](?:[\\s\\S]*?[^\\s])?)\\*\\*',
-    '(?<![\\w])__(?<strongLine>[^\\s_](?:[\\s\\S]*?[^\\s])?)__(?![\\w])',
-    '~~(?<strike>[^\\s~](?:[\\s\\S]*?[^\\s])?)~~',
-    '\\*(?<em>[^\\s*](?:[\\s\\S]*?[^\\s*])?)\\*',
-    '(?<![\\w])_(?<emLine>[^\\s_](?:[\\s\\S]*?[^\\s_])?)_(?![\\w])',
-    '\\\\(?<escaped>[\\\\`*_{}\\[\\]()#+\\-.!|>~])',
-    '(?<hard>(?: {2,}|\\\\)\\n)',
-    '(?<soft>\\n)',
-  ].join('|'),
-  'g',
-);
+const ITEM = /^( *)([-*+]|\d{1,9}[.)])(?:[ \t](.*))?$/;
+const TABLE_RULE = /^[ \t]*(?:\|[ \t]*)?:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*(?:\|[ \t]*)?$/;
+const LEADING_BLANKS = /^[ \t]+/;
+
+const STRONG: Mark = { kind: 'strong', sign: '**', closer: /\*\*(?<=\S\*\*)/g };
+const STRONG_LINE: Mark = { kind: 'strong', sign: '__', closer: /__(?<=\S__)(?!\w)/g };
+const STRIKE: Mark = { kind: 'del', sign: '~~', closer: /~~(?<=\S~~)/g };
+const EM: Mark = { kind: 'em', sign: '*', closer: /\*(?<=[^\s*]\*)/g };
+const EM_LINE: Mark = { kind: 'em', sign: '_', closer: /_(?<=[^\s_]_)(?!\w)/g };
+
+const WORD = /\w/;
+const SPACE = /\s/;
+const NOT_BLANK = /[^ ]/g;
+const NOT_SPACE = /\S/g;
+const LABEL_END = /\]/g;
+const TITLE_END = /"/g;
+const ADDRESS_END = /[)\s]/g;
+const AUTO_END = /[>\s]/g;
+const BARE_END = /[<\s]/g;
+const AUTO_SCHEMES = ['https://', 'http://', 'mailto:'];
+const BARE_SCHEMES = ['https://', 'http://'];
+const BARE_TRAIL = '.,;:!?)]\'"';
+const ESCAPABLE = '\\`*_{}[]()#+-.!|>~';
 
 function link(href: SafeHref, children: Inline[]): LinkNode {
   return { kind: 'link', href, children };
@@ -106,51 +149,264 @@ function plain(text: string): TextNode {
   return { kind: 'text', text };
 }
 
-function inline(text: string): Inline[] {
+function seeker(text: string): Seek {
+  const known = new Map<RegExp, Found>();
+  return (pattern, from) => {
+    const found = known.get(pattern);
+    if (found && found.from <= from && from <= found.at) {
+      return found.at;
+    }
+    pattern.lastIndex = from;
+    const at = pattern.exec(text)?.index ?? text.length;
+    known.set(pattern, { from, at });
+    return at;
+  };
+}
+
+function ticksIn(text: string): Map<number, number[]> {
+  const ticks = new Map<number, number[]>();
+  let start = text.indexOf('`');
+  while (start !== -1) {
+    const end = tickEnd(text, start);
+    const starts = ticks.get(end - start) ?? [];
+    starts.push(start);
+    ticks.set(end - start, starts);
+    start = text.indexOf('`', end);
+  }
+  for (const starts of ticks.values()) {
+    starts.reverse();
+  }
+  return ticks;
+}
+
+function tickEnd(text: string, start: number): number {
+  let end = start;
+  while (text[end] === '`') {
+    end += 1;
+  }
+  return end;
+}
+
+function codeAt(scan: Scan, start: number): Token {
+  const { text } = scan;
+  scan.ticks ??= ticksIn(text);
+  const opened = tickEnd(text, start);
+  for (let size = opened - start; size > 0; size -= 1) {
+    const starts = scan.ticks.get(size) ?? [];
+    while ((starts.at(-1) ?? opened) < opened) {
+      starts.pop();
+    }
+    const close = starts.at(-1);
+    if (close !== undefined && close - start - size <= SPAN_LIMIT) {
+      const code = text.slice(start + size, close);
+      return { end: close + size, node: { kind: 'codeSpan', text: code.trim() || code } };
+    }
+  }
+  return { end: opened, node: null };
+}
+
+function targetAt({ text, seek }: Scan, close: number): Target | null {
+  if (!text.startsWith('](', close)) {
+    return null;
+  }
+  const start = close + 2;
+  const end = seek(ADDRESS_END, start);
+  if (end === start || end - start > ADDRESS_LIMIT) {
+    return null;
+  }
+  if (text[end] === ')') {
+    return { address: text.slice(start, end), end: end + 1 };
+  }
+  const title = seek(NOT_SPACE, end);
+  if (text[title] !== '"') {
+    return null;
+  }
+  const titleEnd = seek(TITLE_END, title + 1);
+  if (text[titleEnd + 1] !== ')' || titleEnd - end > SPAN_LIMIT) {
+    return null;
+  }
+  return { address: text.slice(start, end), end: titleEnd + 2 };
+}
+
+function imageAt(scan: Scan, start: number): Token | null {
+  if (scan.text[start + 1] !== '[') {
+    return null;
+  }
+  const close = scan.seek(LABEL_END, start + 2);
+  const target = close - start <= SPAN_LIMIT ? targetAt(scan, close) : null;
+  if (!target) {
+    return null;
+  }
+  const href = safeHref(target.address);
+  const shown = plain(scan.text.slice(start + 2, close) || target.address);
+  return { end: target.end, node: href ? link(href, [shown]) : shown };
+}
+
+function linkAt(scan: Scan, start: number): Token | null {
+  const close = scan.seek(LABEL_END, start + 1);
+  const labelled = close > start + 1 && close - start <= SPAN_LIMIT;
+  const target = labelled ? targetAt(scan, close) : null;
+  if (!target) {
+    return null;
+  }
+  const href = safeHref(target.address);
+  const children = inline(scan.text.slice(start + 1, close), scan.depth + 1);
+  return { end: target.end, node: href ? link(href, children) : { kind: 'span', children } };
+}
+
+function autoAt({ text, seek }: Scan, start: number): Token | null {
+  const scheme = AUTO_SCHEMES.find((prefix) => text.startsWith(prefix, start + 1));
+  if (!scheme) {
+    return null;
+  }
+  const end = seek(AUTO_END, start + 1);
+  const length = end - start - 1;
+  if (text[end] !== '>' || length === scheme.length || length > ADDRESS_LIMIT) {
+    return null;
+  }
+  const address = text.slice(start + 1, end);
+  const href = safeHref(address);
+  const shown = plain(address.replace(/^mailto:/, ''));
+  return { end: end + 1, node: href ? link(href, [shown]) : shown };
+}
+
+function bareAt({ text, seek }: Scan, start: number): Token | null {
+  const scheme = BARE_SCHEMES.find((prefix) => text.startsWith(prefix, start));
+  if (!scheme) {
+    return null;
+  }
+  let end = seek(BARE_END, start);
+  if (end - start > ADDRESS_LIMIT) {
+    return { end, node: null };
+  }
+  while (BARE_TRAIL.includes(text.charAt(end - 1))) {
+    end -= 1;
+  }
+  if (end <= start + scheme.length) {
+    return null;
+  }
+  const address = text.slice(start, end);
+  const href = safeHref(address);
+  const shown = plain(address);
+  return { end, node: href ? link(href, [shown]) : shown };
+}
+
+function markAt(scan: Scan, start: number, { kind, sign, closer }: Mark): Token | null {
+  const { text, seek } = scan;
+  const first = start + sign.length;
+  const opening = text.charAt(first);
+  if (!text.startsWith(sign, start) || opening === '' || opening === sign[0] || SPACE.test(opening)) {
+    return null;
+  }
+  if (sign[0] === '_' && WORD.test(text.charAt(start - 1))) {
+    return null;
+  }
+  const near = seek(closer, first + 1);
+  const far = near === first + 1 ? seek(closer, first + 2) : near;
+  const close = far < text.length && far - first <= SPAN_LIMIT ? far : near;
+  if (close === text.length || close - first > SPAN_LIMIT) {
+    return null;
+  }
+  const children = inline(text.slice(first, close), scan.depth + 1);
+  return { end: close + sign.length, node: { kind, children } };
+}
+
+function escapeAt({ text }: Scan, start: number): Token | null {
+  const next = text.charAt(start + 1);
+  if (next === '\n') {
+    return { end: start + 2, node: { kind: 'break' } };
+  }
+  return next !== '' && ESCAPABLE.includes(next) ? { end: start + 2, node: plain(next) } : null;
+}
+
+function blanksAt({ text, seek }: Scan, start: number): Token | null {
+  if (text[start + 1] !== ' ') {
+    return null;
+  }
+  const end = seek(NOT_BLANK, start);
+  return text[end] === '\n' ? { end: end + 1, node: { kind: 'break' } } : { end, node: null };
+}
+
+function tokenAt(scan: Scan, start: number): Token | null {
+  switch (scan.text[start]) {
+    case '`':
+      return codeAt(scan, start);
+    case '!':
+      return imageAt(scan, start);
+    case '[':
+      return linkAt(scan, start);
+    case '<':
+      return autoAt(scan, start);
+    case 'h':
+      return bareAt(scan, start);
+    case '*':
+      return markAt(scan, start, STRONG) ?? markAt(scan, start, EM);
+    case '_':
+      return markAt(scan, start, STRONG_LINE) ?? markAt(scan, start, EM_LINE);
+    case '~':
+      return markAt(scan, start, STRIKE);
+    case '\\':
+      return escapeAt(scan, start);
+    case ' ':
+      return blanksAt(scan, start);
+    case '\n':
+      return { end: start + 1, node: plain(' ') };
+    default:
+      return null;
+  }
+}
+
+function inline(text: string, depth: number): Inline[] {
+  if (depth === INLINE_DEPTH) {
+    return [plain(text)];
+  }
+  const scan: Scan = { text, depth, seek: seeker(text), ticks: null };
   const out: Inline[] = [];
   let last = 0;
-  for (const match of text.matchAll(INLINE)) {
-    const start = match.index ?? 0;
-    if (start > last) {
-      out.push(plain(text.slice(last, start)));
+  let at = 0;
+  while (at < text.length) {
+    const token = tokenAt(scan, at);
+    if (token?.node) {
+      if (at > last) {
+        out.push(plain(text.slice(last, at)));
+      }
+      out.push(token.node);
+      last = token.end;
     }
-    last = start + match[0].length;
-    const group = match.groups ?? {};
-    if (group.code !== undefined) {
-      const code = group.codeText ?? '';
-      out.push({ kind: 'codeSpan', text: code.trim() === '' ? code : code.trim() });
-    } else if (group.src !== undefined) {
-      const href = safeHref(group.src);
-      const shown = group.alt ? group.alt : group.src;
-      out.push(href ? link(href, [plain(shown)]) : plain(shown));
-    } else if (group.href !== undefined) {
-      const href = safeHref(group.href);
-      const children = inline(group.label ?? '');
-      out.push(href ? link(href, children) : { kind: 'span', children });
-    } else if (group.auto !== undefined) {
-      const href = safeHref(group.auto);
-      const shown = plain(group.auto.replace(/^mailto:/i, ''));
-      out.push(href ? link(href, [shown]) : shown);
-    } else if (group.bare !== undefined) {
-      const href = safeHref(group.bare);
-      const shown = plain(group.bare);
-      out.push(href ? link(href, [shown]) : shown);
-    } else if (group.strong !== undefined || group.strongLine !== undefined) {
-      out.push({ kind: 'strong', children: inline(group.strong ?? group.strongLine ?? '') });
-    } else if (group.strike !== undefined) {
-      out.push({ kind: 'del', children: inline(group.strike) });
-    } else if (group.em !== undefined || group.emLine !== undefined) {
-      out.push({ kind: 'em', children: inline(group.em ?? group.emLine ?? '') });
-    } else if (group.escaped !== undefined) {
-      out.push(plain(group.escaped));
-    } else if (group.hard !== undefined) {
-      out.push({ kind: 'break' });
-    } else {
-      out.push(plain(' '));
-    }
+    at = token ? token.end : at + 1;
   }
   if (last < text.length) {
     out.push(plain(text.slice(last)));
+  }
+  return out;
+}
+
+function beforeBlanks(text: string, from: number): number {
+  let end = from;
+  while (text[end - 1] === ' ' || text[end - 1] === '\t') {
+    end -= 1;
+  }
+  return end;
+}
+
+function headingText(raw: string): string {
+  const text = raw.replace(LEADING_BLANKS, '');
+  const end = beforeBlanks(text, text.length);
+  let hashes = end;
+  while (text[hashes - 1] === '#') {
+    hashes -= 1;
+  }
+  const gap = beforeBlanks(text, hashes);
+  return text.slice(0, hashes < end && gap < hashes ? gap : end);
+}
+
+function row(line: string, width: number, padding: Padding): Inline[][] {
+  const out = cells(line)
+    .slice(0, width)
+    .map((cell) => inline(cell, 0));
+  while (out.length < width && padding.left > 0) {
+    out.push([]);
+    padding.left -= 1;
   }
   return out;
 }
@@ -179,7 +435,7 @@ function closes(line: string, marker: string): boolean {
   return trimmed.length >= marker.length && trimmed === marker.charAt(0).repeat(trimmed.length);
 }
 
-function listAt(lines: string[], start: number): [Block, number] {
+function listAt(lines: string[], start: number, depth: number, padding: Padding): [Block, number] {
   const at = (index: number) => lines[index] ?? '';
   const first = ITEM.exec(at(start));
   const indent = first?.[1]?.length ?? 0;
@@ -197,7 +453,7 @@ function listAt(lines: string[], start: number): [Block, number] {
       if (/\d/.test(itemMarker) !== ordered) {
         break;
       }
-      items.push([item[3] ?? '']);
+      items.push([(item[3] ?? '').replace(LEADING_BLANKS, '')]);
       offset = itemIndent + itemMarker.length + 1;
       i += 1;
       continue;
@@ -229,13 +485,17 @@ function listAt(lines: string[], start: number): [Block, number] {
       kind: 'list',
       ordered,
       start: ordered ? Number.parseInt(marker, 10) : 1,
-      items: items.map((item) => blocks(item)),
+      items: items.map((item) => blocks(item, depth + 1, padding)),
     },
     i,
   ];
 }
 
-function blocks(lines: string[]): Block[] {
+function blocks(lines: string[], depth: number, padding: Padding): Block[] {
+  if (depth === BLOCK_DEPTH) {
+    const text = lines.join('\n').trim();
+    return text === '' ? [] : [{ kind: 'paragraph', children: [plain(text)] }];
+  }
   const at = (index: number) => lines[index] ?? '';
   const out: Block[] = [];
   let i = 0;
@@ -261,7 +521,8 @@ function blocks(lines: string[]): Block[] {
     }
     const heading = HEADING.exec(line);
     if (heading) {
-      out.push({ kind: 'heading', level: heading[1]?.length ?? 1, children: inline(heading[2] ?? '') });
+      const children = inline(headingText(heading[2] ?? ''), 0);
+      out.push({ kind: 'heading', level: heading[1]?.length ?? 1, children });
       i += 1;
       continue;
     }
@@ -276,11 +537,11 @@ function blocks(lines: string[]): Block[] {
         body.push(QUOTE.exec(at(i))?.[1] ?? at(i));
         i += 1;
       }
-      out.push({ kind: 'quote', blocks: blocks(body) });
+      out.push({ kind: 'quote', blocks: blocks(body, depth + 1, padding) });
       continue;
     }
     if (ITEM.test(line)) {
-      const [list, next] = listAt(lines, i);
+      const [list, next] = listAt(lines, i, depth, padding);
       out.push(list);
       i = next;
       continue;
@@ -288,16 +549,16 @@ function blocks(lines: string[]): Block[] {
     const rule = lines[i + 1];
     if (line.includes('|') && rule?.includes('-') && TABLE_RULE.test(rule)) {
       const head = cells(line);
-      const rows: string[][] = [];
+      const rows: Inline[][][] = [];
       i += 2;
       while (i < lines.length && at(i).trim() !== '' && at(i).includes('|')) {
-        rows.push(cells(at(i)));
+        rows.push(row(at(i), head.length, padding));
         i += 1;
       }
       out.push({
         kind: 'table',
-        head: head.map((cell) => inline(cell)),
-        rows: rows.map((row) => head.map((_, column) => inline(row[column] ?? ''))),
+        head: head.map((cell) => inline(cell, 0)),
+        rows,
       });
       continue;
     }
@@ -307,7 +568,7 @@ function blocks(lines: string[]): Block[] {
       text.push(at(i).trim());
       i += 1;
     }
-    out.push({ kind: 'paragraph', children: inline(text.join('\n')) });
+    out.push({ kind: 'paragraph', children: inline(text.join('\n'), 0) });
   }
   return out;
 }
@@ -317,7 +578,7 @@ export function parseMarkdown(source: string): Block[] {
     .replace(/\r\n?/g, '\n')
     .split('\n')
     .map((line) => line.replace(/^\t+/, (tabs) => '    '.repeat(tabs.length)));
-  return blocks(lines);
+  return blocks(lines, 0, { left: PADDING_LIMIT });
 }
 
 export function safeHref(url: string): SafeHref | null {
