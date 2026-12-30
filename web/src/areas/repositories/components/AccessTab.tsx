@@ -8,7 +8,6 @@ import { useT } from '../../../i18n';
 import { describeError, useConfirm, useToast } from '../../../ui';
 import { ANONYMOUS, ASSIGNABLE_ROLES, PRIVILEGES, ROLES, USERS } from '../../security/api';
 import { roleHref, userHref } from '../../security/shared/links';
-import type { UiRepository } from '../api';
 import {
   ANONYMOUS_ROLE,
   accessPaths,
@@ -29,6 +28,7 @@ import {
   userBody,
   withLevel,
 } from '../model/access';
+import type { UiRepository } from '../types';
 import { Card } from './EditTabs';
 import styles from './tabs.module.css';
 

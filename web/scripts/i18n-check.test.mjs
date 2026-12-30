@@ -1,5 +1,7 @@
-import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { check, checkDictionaries, namespaceOf, usedKeys } from './i18n-check.mjs';
 
 describe('the UI text check', () => {
@@ -72,5 +74,40 @@ describe('the UI text check', () => {
     const { problems, count } = check(resolve('src'));
     expect(problems).toEqual([]);
     expect(count).toBeGreaterThan(100);
+  });
+});
+
+describe('the UI text check of two applications', () => {
+  let base;
+
+  function write(path, text) {
+    const file = join(base, path);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, text);
+  }
+
+  beforeEach(() => {
+    base = mkdtempSync(join(tmpdir(), 'i18n-check-'));
+    write(
+      'web/src/demo/strings/en.json',
+      JSON.stringify({ 'demo.page.old': 'Old', 'demo.page.new': 'New', 'demo.page.none': 'None' }),
+    );
+    write('web/src/demo/page.ts', "t('demo.page.old');");
+  });
+
+  afterEach(() => rmSync(base, { recursive: true, force: true }));
+
+  it('checks one application while the other has no folder', () => {
+    const { problems, unused } = check(join(base, 'web/src'), join(base, 'web-next/src'));
+    expect(problems).toEqual([]);
+    expect(unused).toEqual(['demo.page.new', 'demo.page.none']);
+  });
+
+  it('counts the keys of both applications, templates included', () => {
+    write('web-next/src/demo/page.html', `<h1>{{ t('demo.page.new') }}</h1><p title="demo.page.gone"></p>`);
+    write('web-next/src/i18n/generated/en.ts', "export const en = { 'demo.page.none': 'None' };");
+    const { problems, unused } = check(join(base, 'web/src'), join(base, 'web-next/src'));
+    expect(problems).toEqual([expect.stringContaining('"demo.page.gone" is not in any dictionary')]);
+    expect(unused).toEqual(['demo.page.none']);
   });
 });

@@ -22,14 +22,7 @@ import { useCan, useSession } from '../../../auth/state';
 import { useT } from '../../../i18n';
 import { CopyButton, EmptyState, ErrorState, FileSize, formatName, Page } from '../../../ui';
 import { storeAddress, storeType, useUiBlobStores } from '../../blobstores/api';
-import {
-  documentPath,
-  editAddress,
-  LIST_ADDRESS,
-  UI_REPOSITORIES,
-  type UiRepository,
-  useUiRepositories,
-} from '../api';
+import { documentPath, editAddress, LIST_ADDRESS, UI_REPOSITORIES, useUiRepositories } from '../api';
 import { Count } from '../components/bits';
 import { AuditCard, Card, storeTypeName, TypeChip } from '../components/EditTabs';
 import { ProfileTabs } from '../components/ProfileTabs';
@@ -42,6 +35,7 @@ import { type PrivilegeRow, type RoleRow, repositoryPrivileges, rolesWith } from
 import type { RepositoryDocument } from '../model/document';
 import { cleanupPolicies, fromDocument } from '../model/form';
 import { apiFormat } from '../model/spec';
+import type { UiRepository } from '../types';
 import { findRepository, Loading } from './RepositoryPage';
 
 export function profileAddress(name: string, tab?: string): string {

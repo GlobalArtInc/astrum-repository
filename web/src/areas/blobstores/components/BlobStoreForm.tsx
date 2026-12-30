@@ -12,7 +12,6 @@ import {
   TextAreaInput,
   TextInput,
 } from '../../repositories/components/fields';
-import type { StoreType, UiBlobStore } from '../api';
 import styles from '../blobstores.module.css';
 import {
   ENCRYPTION_TYPES,
@@ -27,6 +26,7 @@ import {
   toDocument,
   validate,
 } from '../model';
+import type { StoreType, UiBlobStore } from '../types';
 import { typeLabel } from './bits';
 
 const NONE = '_none';

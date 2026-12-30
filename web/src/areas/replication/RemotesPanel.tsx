@@ -16,19 +16,10 @@ import {
   useToast,
 } from '../../ui';
 import styles from '../security/shared/Form.module.css';
-import {
-  CREATE,
-  DELETE,
-  REMOTES,
-  type RemoteCheck,
-  type ReplicationRemote,
-  remoteCheckPath,
-  remotePath,
-  UPDATE,
-  useReplicationRemotes,
-} from './api';
+import { CREATE, DELETE, REMOTES, remoteCheckPath, remotePath, UPDATE, useReplicationRemotes } from './api';
 import { isSuspended } from './model';
 import { RemoteDialog } from './RemoteDialog';
+import type { RemoteCheck, ReplicationRemote } from './types';
 
 interface CheckReport {
   name: string;

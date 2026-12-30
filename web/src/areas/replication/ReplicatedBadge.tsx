@@ -3,7 +3,8 @@ import { Link } from 'react-router';
 import { useApi } from '../../api';
 import { useCan } from '../../auth/state';
 import { useT } from '../../i18n';
-import { READ, REPLICATIONS, REPLICATIONS_ADDRESS, type Replication } from './api';
+import { READ, REPLICATIONS, REPLICATIONS_ADDRESS } from './api';
+import type { Replication } from './types';
 
 interface ReplicatedBadgeProps {
   repository: string;

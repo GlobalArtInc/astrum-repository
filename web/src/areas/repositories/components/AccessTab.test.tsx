@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Handler } from '../../../test/http';
 import { fakeServer, jsonResponse, renderWithApp } from '../../../test/render';
-import type { UiRepository } from '../api';
+import type { UiRepository } from '../types';
 import { AccessTab } from './AccessTab';
 
 const REPOSITORY = { name: 'npm-hosted', format: 'npm' } as UiRepository;

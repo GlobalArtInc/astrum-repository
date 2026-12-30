@@ -18,7 +18,6 @@ import {
   CREATE,
   DELETE,
   REPLICATIONS,
-  type Replication,
   replicationAddress,
   replicationPath,
   statusQuery,
@@ -29,6 +28,7 @@ import {
 import { lagText, remoteName, replicationBody, replicationValues } from './model';
 import { ReplicationDialog } from './ReplicationDialog';
 import { ReplicationState, StatusValue } from './Status';
+import type { Replication } from './types';
 
 export function ReplicationsPanel() {
   const t = useT();

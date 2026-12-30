@@ -3,9 +3,10 @@ import { api, path, useInvalidateApi } from '../../../api';
 import { useSession } from '../../../auth/state';
 import { useT } from '../../../i18n';
 import { copyText, describeError, useConfirm, useToast } from '../../../ui';
-import { documentPath, repositoryPath, UI_REPOSITORIES, type UiRepository } from '../api';
+import { documentPath, repositoryPath, UI_REPOSITORIES } from '../api';
 import type { RepositoryDocument } from '../model/document';
 import { apiFormat } from '../model/spec';
+import type { UiRepository } from '../types';
 import { DeleteRepositoryDialog } from './DeleteRepositoryDialog';
 
 export function canRebuild(repository: UiRepository): boolean {

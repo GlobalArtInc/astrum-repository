@@ -1,4 +1,4 @@
-import type { UiRepository } from '../api';
+import type { UiRepository } from '../types';
 
 export interface PrivilegeRow {
   name: string;

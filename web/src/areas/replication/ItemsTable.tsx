@@ -4,18 +4,16 @@ import { api, useInvalidateApi } from '../../api';
 import { useT } from '../../i18n';
 import { type Column, ConfirmDialog, DataTable, DateTime, EmptyState, SelectField, useToast } from '../../ui';
 import styles from '../security/shared/Form.module.css';
+import { itemsActionPath, REPLICATIONS, useReplicationItems } from './api';
+import { excerpt } from './model';
 import {
   type DiscardAnswer,
   ITEM_STATES,
   type ItemSelection,
   type ItemState,
-  itemsActionPath,
-  REPLICATIONS,
   type ReplicationItem,
   type RetryAnswer,
-  useReplicationItems,
-} from './api';
-import { excerpt } from './model';
+} from './types';
 
 type ItemsActionKind = 'retry' | 'discard';
 type ItemsScope = 'selected' | 'all';

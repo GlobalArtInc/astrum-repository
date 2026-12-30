@@ -2,9 +2,9 @@ import { Callout, Card, Flex, Grid, Text } from '@radix-ui/themes';
 import type { ReactNode } from 'react';
 import { formatDateTime, useI18n, useT } from '../../i18n';
 import { RelativeTime } from '../../ui';
-import type { ReplicationStatus } from './api';
 import { isSuspended, lagText } from './model';
 import { ReplicationState } from './Status';
+import type { ReplicationStatus } from './types';
 
 interface Field {
   label: string;

@@ -1,6 +1,6 @@
-import { ApiError, type FieldError } from '../../api';
+import { ApiError, type FieldError } from '../../api/errors';
 import type { Translate } from '../../i18n';
-import type { BlobStoreUsage, StoreType, UiBlobStore } from './api';
+import type { BlobStoreUsage, StoreType, UiBlobStore } from './types';
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 export type JsonObject = { [key: string]: Json };

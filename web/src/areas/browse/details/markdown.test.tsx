@@ -1,6 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { Markdown, parseMarkdown, safeHref } from './markdown';
+import { Markdown } from './MarkdownPreview';
+import { parseMarkdown, safeHref } from './markdown';
 
 describe('the Markdown preview', () => {
   it('parses the usual blocks', () => {
@@ -71,6 +72,19 @@ describe('the Markdown preview', () => {
     const lists = screen.getAllByRole('list');
     expect(within(lists[0] as HTMLElement).getByText('nested')).toBeInTheDocument();
     expect(screen.getByRole('cell', { name: '1' })).toBeInTheDocument();
+  });
+
+  it('gives a link with a dangerous scheme no address in the tree', () => {
+    expect(parseMarkdown('[click](javascript:void) ![pixel](data:image/png;base64,AAAA)')).toEqual([
+      {
+        kind: 'paragraph',
+        children: [
+          { kind: 'span', children: [{ kind: 'text', text: 'click' }] },
+          { kind: 'text', text: ' ' },
+          { kind: 'text', text: 'pixel' },
+        ],
+      },
+    ]);
   });
 
   it('keeps scripts, unsafe links and remote images out', () => {

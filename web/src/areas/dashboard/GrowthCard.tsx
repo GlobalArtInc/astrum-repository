@@ -1,7 +1,8 @@
 import { Card } from '@radix-ui/themes';
 import { Link } from 'react-router';
 import { formatBytes, useI18n, useT } from '../../i18n';
-import { editAddress, type UsageSeries } from '../repositories/api';
+import { editAddress } from '../repositories/api';
+import type { UsageSeries } from '../repositories/types';
 import styles from './Dashboard.module.css';
 import { growthRanking } from './growth';
 

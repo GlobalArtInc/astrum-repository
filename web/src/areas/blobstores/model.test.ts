@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../../api';
 import { makeTranslate } from '../../i18n';
-import type { StoreType } from './api';
 import {
   formField,
   fromDocument,
@@ -14,6 +13,7 @@ import {
   toDocument,
   validate,
 } from './model';
+import type { StoreType } from './types';
 
 const t = makeTranslate('en');
 

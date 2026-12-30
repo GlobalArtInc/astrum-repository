@@ -1,5 +1,6 @@
 import type { Translate } from '../../../i18n';
-import { type StoreType, storeType } from '../api';
+import { storeType } from '../api';
+import type { StoreType } from '../types';
 
 const TYPE_LABELS: Record<StoreType, string> = {
   file: 'blobstores.types.file',

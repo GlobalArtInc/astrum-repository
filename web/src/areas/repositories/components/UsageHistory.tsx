@@ -2,7 +2,8 @@ import { Flex, SegmentedControl, Text } from '@radix-ui/themes';
 import { useState } from 'react';
 import { formatBytes, formatNumber, useT } from '../../../i18n';
 import { DownloadsChart } from '../../dashboard/DownloadsChart';
-import { USAGE_PERIODS, type UsageHistoryPoint, type UsagePeriod, useUsageHistory } from '../api';
+import { useUsageHistory } from '../api';
+import { USAGE_PERIODS, type UsageHistoryPoint, type UsagePeriod } from '../types';
 
 function isPeriod(value: string): value is `${UsagePeriod}` {
   return USAGE_PERIODS.some((period) => String(period) === value);

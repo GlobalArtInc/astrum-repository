@@ -9,15 +9,9 @@ import { type AdminColumn, AdminTable, compareText } from '../../repositories/co
 import type { Direction } from '../../repositories/components/admin/FilterPanel';
 import { HelpCard } from '../../repositories/components/admin/HelpCard';
 import { storeTypeName } from '../../repositories/components/EditTabs';
-import {
-  CREATE_ADDRESS,
-  daysUntilFull,
-  storeAddress,
-  storeType,
-  type UiBlobStore,
-  useUiBlobStores,
-} from '../api';
+import { CREATE_ADDRESS, daysUntilFull, storeAddress, storeType, useUiBlobStores } from '../api';
 import styles from '../blobstores.module.css';
+import type { UiBlobStore } from '../types';
 
 type SortKey = 'name' | 'path' | 'type' | 'state' | 'blobs' | 'size' | 'available';
 

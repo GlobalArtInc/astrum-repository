@@ -4,8 +4,9 @@ import { ApiError, api, useInvalidateApi } from '../../api';
 import { useT } from '../../i18n';
 import { FormError, NumberField, SecretField, SwitchField, TextField, useForm, useToast } from '../../ui';
 import styles from '../security/shared/Form.module.css';
-import { REMOTES, type ReplicationRemote, remotePath } from './api';
+import { REMOTES, remotePath } from './api';
 import { type RemoteValues, remoteBody, remoteUrlChanged, remoteValues, validateRemote } from './model';
+import type { ReplicationRemote } from './types';
 
 const BANDWIDTH_FIELD = 'bandwidthMiB';
 const SERVER_BANDWIDTH = 'maxBytesPerSecond';

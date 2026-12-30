@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { UiState } from '../../../api';
 import { ADMIN_STATE, fakeServer, jsonResponse, renderWithApp } from '../../../test/render';
-import type { UiBlobStore } from '../api';
+import type { UiBlobStore } from '../types';
 import BlobStorePage from './BlobStorePage';
 import BlobStoresPage from './BlobStoresPage';
 import CreateBlobStorePage from './CreateBlobStorePage';

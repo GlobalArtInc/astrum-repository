@@ -5,7 +5,7 @@ import { api } from '../../../api';
 import { formatBytes, useI18n, useT } from '../../../i18n';
 import { CopyButton, describeError } from '../../../ui';
 import detailStyles from './Details.module.css';
-import { Markdown } from './markdown';
+import { Markdown } from './MarkdownPreview';
 import styles from './Preview.module.css';
 import { contentPath, decodeText, IMAGE_LIMIT, linesOf, previewKind, TEXT_LIMIT } from './preview';
 

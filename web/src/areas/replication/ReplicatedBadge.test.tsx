@@ -2,8 +2,9 @@ import { screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apiKey } from '../../api';
 import { ADMIN_STATE, fakeServer, jsonResponse, renderWithApp } from '../../test/render';
-import { REPLICATIONS, type Replication } from './api';
+import { REPLICATIONS } from './api';
 import { ReplicatedBadge } from './ReplicatedBadge';
+import type { Replication } from './types';
 
 afterEach(() => {
   vi.unstubAllGlobals();

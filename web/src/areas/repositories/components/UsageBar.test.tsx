@@ -1,7 +1,7 @@
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { renderWithApp } from '../../../test/render';
-import type { RepositoryUsage } from '../api';
+import type { RepositoryUsage } from '../types';
 import { UsageBar } from './UsageBar';
 
 function usage(bytes: number, percentUsed: number | null, limitBytes: number | null = 1000): RepositoryUsage {

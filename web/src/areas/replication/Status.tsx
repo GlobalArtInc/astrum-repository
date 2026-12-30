@@ -2,7 +2,7 @@ import { Skeleton, Text } from '@radix-ui/themes';
 import type { ReactNode } from 'react';
 import { useT } from '../../i18n';
 import { StatusBadge, type Tone } from '../../ui';
-import type { ReplicationStatus } from './api';
+import type { ReplicationStatus } from './types';
 
 export interface StatusResult {
   data: ReplicationStatus | undefined;

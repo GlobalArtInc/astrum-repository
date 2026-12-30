@@ -3,11 +3,11 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../../api';
 import { ADMIN_STATE, fakeServer, jsonResponse, renderWithApp } from '../../../test/render';
-import type { UiRepository } from '../api';
 import { canonical, getPath, type RepositoryDocument } from '../model/document';
 import { template } from '../model/form';
 import reference from '../model/reference-documents.json';
 import type { Spec } from '../model/spec';
+import type { UiRepository } from '../types';
 import { RepositoryForm, type RepositoryFormProps } from './RepositoryForm';
 
 vi.setConfig({ testTimeout: 30_000 });

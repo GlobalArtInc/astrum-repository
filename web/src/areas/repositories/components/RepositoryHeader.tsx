@@ -5,7 +5,8 @@ import { Link } from 'react-router';
 import type { RepositoryType } from '../../../api';
 import { useT } from '../../../i18n';
 import { formatName } from '../../../ui';
-import { browseAddress, type UiRepository } from '../api';
+import { browseAddress } from '../api';
+import type { UiRepository } from '../types';
 import styles from './RepositoryHeader.module.css';
 import { canInvalidate, canRebuild } from './useRepositoryActions';
 

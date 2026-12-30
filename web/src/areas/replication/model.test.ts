@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { makeTranslate } from '../../i18n';
-import type { ComponentItem, ReplicationRemote } from './api';
 import {
   bytesFromMiB,
   filterSubject,
@@ -17,6 +16,7 @@ import {
   validateRemote,
   validateReplication,
 } from './model';
+import type { ComponentItem, ReplicationRemote } from './types';
 
 const t = makeTranslate('en');
 

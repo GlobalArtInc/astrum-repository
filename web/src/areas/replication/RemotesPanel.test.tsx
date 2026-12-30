@@ -2,8 +2,9 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeServer, jsonResponse, renderWithApp } from '../../test/render';
-import { REMOTES, type ReplicationRemote } from './api';
+import { REMOTES } from './api';
 import { RemotesPanel } from './RemotesPanel';
+import type { ReplicationRemote } from './types';
 
 afterEach(() => {
   vi.unstubAllGlobals();

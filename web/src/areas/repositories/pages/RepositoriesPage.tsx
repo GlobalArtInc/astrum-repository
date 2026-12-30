@@ -6,7 +6,7 @@ import type { RepositoryType } from '../../../api';
 import { useCan } from '../../../auth/state';
 import { type Translate, useT } from '../../../i18n';
 import { FileSize, formatName, Page, useToast } from '../../../ui';
-import { CREATE_ADDRESS, editAddress, type UiRepository, useUiRepositories, useUsageSeries } from '../api';
+import { CREATE_ADDRESS, editAddress, useUiRepositories, useUsageSeries } from '../api';
 import { type AdminColumn, AdminTable, compareText } from '../components/admin/AdminTable';
 import styles from '../components/admin/admin.module.css';
 import {
@@ -22,6 +22,7 @@ import { HelpCard } from '../components/admin/HelpCard';
 import { Pager } from '../components/admin/Pager';
 import { Sparkline } from '../components/Sparkline';
 import { canInvalidate, canRebuild, useRepositoryActions } from '../components/useRepositoryActions';
+import type { UiRepository } from '../types';
 
 export const HEALTH_CHECK_FORMATS = new Set([
   'maven2',
