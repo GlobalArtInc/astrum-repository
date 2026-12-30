@@ -162,8 +162,53 @@ describe('the Markdown parser', () => {
     ['a bare address', 'at https://a.example.', 'at link(https://a.example: https://a.example).'],
     ['an escaped mark', '\\*a\\*', '*a*'],
     ['a backslash before a line break', 'a\\\nb', 'a break() b'],
+    ['one letter in asterisks', '*a* and *b*', 'em(a) and em(b)'],
+    ['one letter in two asterisks', '**a** and **b**', 'strong(a) and strong(b)'],
+    ['an escaped asterisk in two asterisks', '**\\***', 'strong(*)'],
+    [
+      'code that starts with the mark around it',
+      '**`**kwargs`** *`*args`*',
+      'strong(code(**kwargs)) em(code(*args))',
+    ],
+    [
+      'a link that starts with the mark around it',
+      '*[*](https://a.example)*',
+      'em(link(https://a.example: *))',
+    ],
+    ['a bracket before an inner mark', '**(**kwargs)**', 'strong((**kwargs))'],
+    ['one bracket in asterisks', '**(** a **)**', 'strong(() a strong())'],
+    ['one backtick in asterisks', '**`** and **b**', 'strong(`) and strong(b)'],
+    ['two spaces before a line break', '*a  \nb*  \nc  ', 'em(a break() b) break() c'],
+    ['two spaces after an escaped backslash', 'a\\\\  \nb', 'a\\ break() b'],
+    ['two spaces after a backslash', 'a\\  \nb', 'a break() b'],
+    ['one space before a line break', 'a \nb', 'a b'],
+    ['a line break inside code', '`a  \nb`', 'code(a\nb)'],
+    ['a badge', '[![a](https://b.example/c.svg)](https://d.example)', 'link(https://d.example: a)'],
+    ['two badges', '[![a](b.svg)](http://c) [![d](e.svg)](http://f)', 'link(http://c: a) link(http://f: d)'],
+    ['a badge without a text', '[![](https://b.example/c.svg?d=/e)](http://f)', 'link(http://f: c.svg)'],
+    ['a badge without a name', '[![](https://b.example)](http://f)', 'link(http://f: http://f)'],
+    [
+      'a badge with an embedded image',
+      '[![](data:image/png;base64,a/b)](http://f)',
+      'link(http://f: http://f)',
+    ],
+    [
+      'a badge with an address in angle brackets',
+      '[![a](b.svg)](<https://c.example/(d)>)',
+      'link(https://c.example/(d): a)',
+    ],
+    ['an unsafe address in angle brackets', '[a](<javascript:b>)', 'span(a)'],
+    ['a badge with an unsafe address', '[![a](https://b.example/c.svg)](javascript:d)', 'a'],
   ])('reads %s', (_, source, expected) => {
     expect(outline(paragraph(source))).toBe(expected);
+  });
+
+  it('breaks the lines of a list item after two spaces', () => {
+    const [list] = parseMarkdown('- a  \n  b  \nc  \nd');
+    const [item] = list?.kind === 'list' ? list.items : [];
+    expect(item?.map((block) => (block.kind === 'paragraph' ? outline(block.children) : ''))).toEqual([
+      'a break() b break() c break() d',
+    ]);
   });
 
   it('keeps an escaped pipe inside its cell', () => {
@@ -185,6 +230,7 @@ describe('the Markdown parser', () => {
     ['spaces in a heading', `# a${' '.repeat(LONG)}b`],
     ['spaces in a table rule', `a|b\n-${' '.repeat(LONG)}:x`],
     ['open labels', '['.repeat(LONG)],
+    ['open badges', '[![a'.repeat(LONG / 4)],
     ['open addresses', '[a](http://'.repeat(LONG / 10)],
     ['open emphasis', ' *a _b ~~c'.repeat(LONG / 10)],
     ['open code', '`` ` '.repeat(LONG / 5)],
